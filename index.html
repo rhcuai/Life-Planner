@@ -504,8 +504,12 @@ button.stat.tile:hover{background:var(--hover)}
 .bk-l1,.bk-l2{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .bk-l1 .dot{display:none}
 .bk-l1>.input{flex:1;min-width:110px}
-.bk-pct{display:flex;align-items:center;gap:3px;color:var(--muted)} .bk-pct .input{width:64px}
-.bk-amt{min-width:76px;text-align:right;font-weight:600}
+.bk-pct{display:flex;align-items:center;gap:3px;color:var(--muted)} .bk-pct .input{width:84px} .bk-pct i{font-style:normal}
+.bk-mode{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.bk-mode button{border:0;background:transparent;color:var(--muted);font:inherit;font-weight:600;padding:6px 9px;cursor:pointer}
+.bk-mode button.on{background:var(--fg);color:var(--bg)}
+.bk-fill{align-self:flex-start;border:1px dashed var(--line);background:transparent;color:var(--accent);font:inherit;font-size:12.5px;border-radius:8px;padding:4px 9px;cursor:pointer}
+.bk-amt{min-width:60px;text-align:right;font-weight:600;margin-left:auto}
 .bk-l2 select{width:auto;flex:1;min-width:96px}
 .bk-l1{flex-wrap:nowrap} .bk-l1>.input{min-width:0}
 .bk-tot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13.5px;font-weight:600}
@@ -516,7 +520,7 @@ button.stat.tile:hover{background:var(--hover)}
 .goal-hist{border-top:1px solid var(--line);margin-top:6px;padding-top:8px;display:flex;flex-direction:column;gap:6px}
 .gh-row{display:flex;align-items:center;gap:10px;font-size:13.5px}
 .gh-up{width:24px;height:24px;border-radius:50%;background:var(--green-bg);color:var(--green-fg);display:flex;align-items:center;justify-content:center;flex:none;font-size:13px}
-@media (max-width:640px){ .pay-big{font-size:30px} }
+@media (max-width:640px){ .pay-big{font-size:30px} .bk-l1{flex-wrap:wrap} .bk-l1>.input{flex-basis:100%} }
 /* Exercise library */
 .ex-bar{display:flex;gap:8px;flex-wrap:wrap}
 .ex-search{flex:1;min-width:200px}
@@ -1742,7 +1746,9 @@ function periodAt(ds){
   return {start:ymd(st),next:ymd(nx),end:ymd(addD(nx,-1)),days:dnum(nx)-dnum(st)};
 }
 function periodAmount(per){ const pc=S.money.paychecks.filter(p=>p.date>=per.start&&p.date<=per.end); return pc.length?pc.reduce((s,p)=>s+num(p.amount),0):num(S.money.pay.amount); }
-const bucketAmt=(b,amt)=>Math.round(amt*num(b.pct))/100;
+const bucketAmt=(b,amt)=>b.mode==='$'?num(b.amt):Math.round(amt*num(b.pct))/100;
+const bucketPct=(b,amt)=>amt?bucketAmt(b,amt)/amt*100:0;
+const pctTxt=v=>(Math.round(v*10)/10)+'%';
 const txIn=(per,f)=>S.money.tx.filter(x=>x.type==='expense'&&x.date>=per.start&&x.date<=per.end&&(!f||f(x)));
 const budgetCats=()=>(S.money.pay.buckets||[]).filter(b=>b.kind==='budget'&&b.cat).map(b=>b.cat);
 const isSpendTx=x=>!budgetCats().includes(x.category)&&!NOT_SPENDING.includes(x.category);
@@ -1759,28 +1765,33 @@ function setupPay(){
     fields:[{key:'amount',label:'Usual paycheck (after taxes)',type:'number',required:true,ph:'0.00'},{key:'freq',label:'How often you get paid',type:'select',options:PAY_FREQ},
       {key:'anchor',label:'A recent payday',type:'date',hint:'Any past or upcoming payday. Used to work out the rest.'}],
     onSave:o=>{ const first=!M.pay; M.pay=Object.assign(M.pay||{},{amount:Math.abs(num(o.amount)),freq:o.freq,anchor:o.anchor||today()});
-      if(!M.pay.buckets){ const sv=M.goals[0]; M.pay.buckets=[{id:uid(),name:'Bills',kind:'bills',pct:50,color:'gray'},{id:uid(),name:'Groceries',kind:'budget',cat:'Groceries',pct:9,color:'orange'},{id:uid(),name:'Gas',kind:'budget',cat:'Transport',pct:4,color:'yellow'},{id:uid(),name:'Savings',kind:'savings',goal:sv?sv.id:'',pct:8,color:'green'},{id:uid(),name:'Spending',kind:'spending',pct:29,color:'blue'}]; }
+      if(!M.pay.buckets){ const sv=M.goals[0]; const bd=Math.round(billsInPeriod(periodAt(today())).reduce((s,x)=>s+x.amt,0)*100)/100; M.pay.buckets=[{id:uid(),name:'Bills',kind:'bills',pct:50,mode:bd?'$':'%',amt:bd||'',color:'gray'},{id:uid(),name:'Groceries',kind:'budget',cat:'Groceries',pct:9,color:'orange'},{id:uid(),name:'Gas',kind:'budget',cat:'Transport',pct:4,color:'yellow'},{id:uid(),name:'Savings',kind:'savings',goal:sv?sv.id:'',pct:8,color:'green'},{id:uid(),name:'Spending',kind:'spending',pct:29,color:'blue'}]; }
       save('money'); if(first) setTimeout(editBuckets,50); }});
 }
 function editBuckets(){
   const M=payEnsure(); if(!M.pay) return setupPay(); if(closeModal) closeModal();
   const rows=(M.pay.buckets||[]).map(b=>Object.assign({},b)); const amt=num(M.pay.amount);
+  const bills=billsInPeriod(periodAt(today())).reduce((s,x)=>s+x.amt,0);
   const list=h('div',{class:'bk-list'}); const tot=h('div',{class:'bk-tot'});
   const goalOpts=[['','No goal'],...M.goals.map(g=>[g.id,g.name])];
   const sel=(opts,val,on,lab)=>h('select',{class:'input','aria-label':lab,onchange:e=>on(e.target.value)},opts.map(([v,l])=>h('option',{value:v,selected:v===(val||'')},l)));
-  const draw=()=>{ list.replaceChildren(...rows.map((b,i)=>{ const amtEl=h('span',{class:'num bk-amt'},fmtM(amt*num(b.pct)/100));
+  const draw=()=>{ list.replaceChildren(...rows.map((b,i)=>{ const isD=b.mode==='$';
+    const sideEl=h('span',{class:'num bk-amt'},isD?pctTxt(bucketPct(b,amt)):fmtM(bucketAmt(b,amt)));
+    const upd=()=>{ sideEl.textContent=isD?pctTxt(bucketPct(b,amt)):fmtM(bucketAmt(b,amt)); total(); };
+    const inp=h('input',{class:'input',type:'number',inputmode:'decimal',min:'0',step:'any',value:isD?(b.amt??''):(b.pct??''),placeholder:isD?'0.00':'0','aria-label':isD?'Dollar amount from each paycheck':'Percent of paycheck',oninput:e=>{ if(isD) b.amt=e.target.value; else b.pct=e.target.value; upd(); }});
+    const mode=h('span',{class:'bk-mode',role:'group','aria-label':'Set by percent or dollar amount'},[['%','%'],['$','$']].map(([v,l])=>h('button',{type:'button',class:(b.mode||'%')===v?'on':null,'aria-pressed':(b.mode||'%')===v?'true':'false',onclick:()=>{ if((b.mode||'%')===v) return; if(v==='$'){ b.amt=bucketAmt(b,amt)||''; b.mode='$'; } else { b.pct=amt?Math.round(num(b.amt)/amt*1000)/10:0; b.mode='%'; } draw(); }},l)));
     return h('div',{class:'bk-row t-'+(b.color||'gray')},
       h('div',{class:'bk-l1'},h('span',{class:'dot'}),h('input',{class:'input',value:b.name||'',placeholder:'Name','aria-label':'Bucket name',oninput:e=>b.name=e.target.value}),
-        h('span',{class:'bk-pct'},h('input',{class:'input',type:'number',inputmode:'decimal',min:'0',max:'100',step:'any',value:b.pct??'','aria-label':'Percent of paycheck',oninput:e=>{ b.pct=e.target.value; amtEl.textContent=fmtM(amt*num(b.pct)/100); total(); }}),'%'),amtEl),
+        h('span',{class:'bk-pct'},isD?h('i',null,'$'):null,inp,isD?null:h('i',null,'%')),mode,sideEl),
+      b.kind==='bills'&&bills?h('button',{type:'button',class:'bk-fill',onclick:()=>{ b.mode='$'; b.amt=Math.round(bills*100)/100; draw(); }},`Use my bills due this paycheck: ${fmtM(bills)}`):null,
       h('div',{class:'bk-l2'},sel(BUCKET_KINDS,b.kind,v=>{ b.kind=v; draw(); },'Bucket type'),
         b.kind==='budget'?sel(EXP_CATS.map(c=>[c,c]),b.cat,v=>b.cat=v,'Category'):null,
         b.kind==='savings'?sel(goalOpts,b.goal,v=>b.goal=v,'Savings goal'):null,
         sel(['gray','blue','green','orange','yellow','red','purple','pink','brown'].map(c=>[c,c[0].toUpperCase()+c.slice(1)]),b.color,v=>{ b.color=v; draw(); },'Color'),
         h('button',{type:'button',class:'icon-btn','aria-label':'Remove bucket',onclick:()=>{ rows.splice(i,1); draw(); }},ic('x')))); })); total(); };
-  const total=()=>{ const t=rows.reduce((s,b)=>s+num(b.pct),0); tot.replaceChildren(h('span',null,`Total ${Math.round(t*10)/10}%`),h('span',{class:Math.abs(t-100)<0.05?'pos':'over'},Math.abs(t-100)<0.05?'All of your paycheck has a job':t<100?`${fmtM(amt*(100-t)/100)} not assigned yet`:`Over by ${fmtM(amt*(t-100)/100)}`)); };
-  const bills=billsInPeriod(periodAt(today())).reduce((s,x)=>s+x.amt,0);
-  const box=h('form',{class:'modal',onsubmit:e=>{ e.preventDefault(); M.pay.buckets=rows.filter(b=>b.name||num(b.pct)).map(b=>Object.assign(b,{pct:num(b.pct)})); save('money'); close(); toast('Paycheck split saved'); }},
-    h('h2',null,'Split your paycheck'),h('p',{class:'small muted',style:'margin:0'},`Give every dollar of your ${fmtM(amt)} paycheck a job.`+(bills?` Bills due this paycheck add up to ${fmtM(bills)} (${Math.round(bills/amt*100)}%).`:'')),
+  const total=()=>{ const d=rows.reduce((s,b)=>s+bucketAmt(b,amt),0); const diff=Math.round((amt-d)*100)/100; tot.replaceChildren(h('span',null,`Total ${fmtM(d)} (${pctTxt(amt?d/amt*100:0)})`),h('span',{class:Math.abs(diff)<0.01?'pos':'over'},Math.abs(diff)<0.01?'All of your paycheck has a job':diff>0?`${fmtM(diff)} not assigned yet`:`Over by ${fmtM(-diff)}`)); };
+  const box=h('form',{class:'modal',onsubmit:e=>{ e.preventDefault(); M.pay.buckets=rows.filter(b=>b.name||bucketAmt(b,amt)).map(b=>Object.assign(b,b.mode==='$'?{amt:num(b.amt)}:{pct:num(b.pct)})); save('money'); close(); toast('Paycheck split saved'); }},
+    h('h2',null,'Split your paycheck'),h('p',{class:'small muted',style:'margin:0'},`Give every dollar of your ${fmtM(amt)} paycheck a job. Set each bucket as a % or tap $ to type an amount.`),
     list,tot,h('div',null,btn('Add bucket',()=>{ rows.push({id:uid(),name:'',kind:'budget',cat:'Other',pct:0,color:'purple'}); draw(); },'btn sm','plus')),
     h('div',{class:'modal-acts'},h('div'),h('div',null,btn('Cancel',()=>close(),'btn ghost'),h('button',{type:'submit',class:'btn primary'},'Save split'))));
   const ov=h('div',{class:'overlay',onmousedown:e=>{ if(e.target===ov) close(); }},box);
@@ -1798,7 +1809,7 @@ function logPaycheck(){
   if(prevInfo&&prevInfo.left>0&&goalOpts.length&&!M.paychecks.some(p=>p.rolled===prev.start)) fields.push({key:'roll',label:`Move last paycheck’s unspent spending money (${fmtM(prevInfo.left)}) to`,type:'select',options:[['','Keep it'],...goalOpts]});
   openForm({title:already?'Log another paycheck':'Log your paycheck',data:{amount:M.pay.amount,date:per.start<=t?per.start:t,income:'yes',roll:''},saveLabel:'Got paid',fields,
     onSave:o=>{ const amt=Math.abs(num(o.amount)); const pc={id:uid(),date:o.date||t,amount:amt}; const p2=periodAt(pc.date);
-      (M.pay.buckets||[]).filter(b=>b.kind==='savings'&&b.goal).forEach(b=>{ const g=M.goals.find(x=>x.id===b.goal); if(g) goalDeposit(g,amt*num(b.pct)/100,'Payday auto-save',pc.date); });
+      (M.pay.buckets||[]).filter(b=>b.kind==='savings'&&b.goal).forEach(b=>{ const g=M.goals.find(x=>x.id===b.goal); if(g) goalDeposit(g,bucketAmt(b,amt),'Payday auto-save',pc.date); });
       if(o.roll){ const g=M.goals.find(x=>x.id===o.roll); if(g){ goalDeposit(g,prevInfo.left,'Unspent spending money',ymd(addD(pd(p2.start),-1))); pc.rolled=prev.start; } }
       if(o.income==='yes') M.tx.push({id:uid(),type:'income',amount:amt,desc:'Paycheck',category:'Paycheck',date:pc.date,payId:pc.id});
       M.paychecks.push(pc); save('money'); toast('Paycheck logged'); }});
@@ -1808,17 +1819,17 @@ function moneyPayday(){
   if(!M.pay) return [h('div',{class:'wk-intro'},h('h3',null,'Plan every paycheck'),h('p',{class:'muted'},'Enter your paycheck and how often you get paid. Then split it into buckets like Bills, Groceries, Gas, Savings and Spending. You get a safe-to-spend amount for each day and budgets that reset every payday.'),btn('Set up my paycheck',setupPay,'btn primary','plus'))];
   const I=payInfo(); const {per,amt,B}=I; const t=today();
   const logged=M.paychecks.some(p=>p.date>=per.start&&p.date<=per.end);
-  const totalPct=B.reduce((s,b)=>s+num(b.pct),0);
+  const totalPct=Math.min(100,B.reduce((s,b)=>s+bucketPct(b,amt),0));
   return [
     h('div',{class:'pay-hero',style:'margin-bottom:24px'},
       h('div',{class:'pay-k'},`Paycheck · ${fmtD(per.start,{weekday:'short',month:'short',day:'numeric'})}`),
       h('div',{class:'pay-big num'},fmtM(amt)),
       h('div',{class:'small'},h('span',{class:'pos',style:'font-weight:600'},'Split automatically'),h('span',{class:'muted'},` · ${B.length} bucket${B.length===1?'':'s'}`),logged?null:h('span',{class:'muted'},' · expected')),
-      h('div',{class:'pay-stack',role:'img','aria-label':B.map(b=>`${b.name} ${num(b.pct)}%`).join(', ')},B.map(b=>h('i',{class:'t-'+(b.color||'gray'),style:`width:${num(b.pct)}%`})),totalPct<100?h('i',{class:'pay-free',style:`width:${100-totalPct}%`}):null)),
+      h('div',{class:'pay-stack',role:'img','aria-label':B.map(b=>`${b.name} ${fmtM(bucketAmt(b,amt))}`).join(', ')},B.map(b=>h('i',{class:'t-'+(b.color||'gray'),style:`width:${bucketPct(b,amt)}%`})),totalPct<100?h('i',{class:'pay-free',style:`width:${100-totalPct}%`}):null)),
     block('Where it goes',btn('Edit split',editBuckets,'btn ghost sm','edit'),
       h('div',{class:'rows'},B.map(b=>{ const go=()=>{ V.moneyTab=b.kind==='bills'?'bills':b.kind==='savings'?'goals':b.kind==='spending'?'overview':'budgets'; render(true); };
-        return h('button',{type:'button',class:'row pay-row t-'+(b.color||'gray'),onclick:go},h('span',{class:'pay-sq'}),h('span',{style:'flex:1;text-align:left'},b.name,h('span',{class:'small faint'},b.kind==='budget'&&b.cat&&b.cat!==b.name?` · ${b.cat}`:'')),h('span',{class:'small muted num'},num(b.pct)+'%'),h('b',{class:'num',style:'min-width:86px;text-align:right'},fmtM(bucketAmt(b,amt))),h('span',{class:'faint'},'›')); }),
-        totalPct<99.95?h('div',{class:'row'},h('span',{class:'pay-sq',style:'background:var(--line)'}),h('span',{class:'muted',style:'flex:1'},'Not assigned'),h('b',{class:'num'},fmtM(amt*(100-totalPct)/100))):null)),
+        return h('button',{type:'button',class:'row pay-row t-'+(b.color||'gray'),onclick:go},h('span',{class:'pay-sq'}),h('span',{style:'flex:1;text-align:left'},b.name,h('span',{class:'small faint'},b.kind==='budget'&&b.cat&&b.cat!==b.name?` · ${b.cat}`:'')),h('span',{class:'small muted num'},b.mode==='$'?'fixed':pctTxt(num(b.pct))),h('b',{class:'num',style:'min-width:86px;text-align:right'},fmtM(bucketAmt(b,amt))),h('span',{class:'faint'},'›')); }),
+        (()=>{ const left=Math.round((amt-B.reduce((s,b)=>s+bucketAmt(b,amt),0))*100)/100; return Math.abs(left)>=0.01?h('div',{class:'row'},h('span',{class:'pay-sq',style:'background:var(--line)'}),h('span',{class:left<0?'over':'muted',style:'flex:1'},left<0?'Over your paycheck by':'Not assigned'),h('b',{class:'num '+(left<0?'over':'')},fmtM(Math.abs(left)))):null; })())),
     h('div',{class:'pay-next'},h('span',{class:'muted'},'Next paycheck'),h('b',null,fmtD(per.next,{weekday:'short',month:'short',day:'numeric'}))),
     h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:14px'},btn(logged?'Log another paycheck':'I got paid',logPaycheck,'btn primary','plus'),btn('Paycheck settings',setupPay,'btn ghost')),
     M.paychecks.length?h('div',{style:'height:20px'}):null,M.paychecks.length?block('Past paychecks',null,h('div',{class:'rows'},[...M.paychecks].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12).map(p=>h('div',{class:'row'},h('span',{class:'small muted num',style:'width:90px'},fmtD(p.date,{month:'short',day:'numeric',year:'numeric'})),h('span',{style:'flex:1'},'Paycheck'),h('b',{class:'num pos'},'+'+fmtM(p.amount)),
