@@ -484,6 +484,36 @@ button.stat.tile:hover{background:var(--hover)}
 .ilist{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
 .shop-g{margin-bottom:10px}
 .shop-h{padding:2px 0 4px;font-weight:500}
+.gr-row{display:flex;gap:10px;align-items:center;padding:5px 0;min-width:0}
+.gr-row.done .gr-n{color:var(--faint);text-decoration:line-through}
+.gr-row.done .gr-thumb{opacity:.5}
+.gr-thumb{width:40px;height:40px;border-radius:8px;background:#fff;border:1px solid var(--line);flex:none;overflow:hidden;display:grid;place-items:center}
+.gr-thumb img{width:100%;height:100%;object-fit:contain}
+.gr-thumb.none{display:none}
+.gr-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.gr-n{overflow-wrap:anywhere}
+.gr-b{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gr-pick{flex:none;white-space:nowrap}
+.gr-add{margin-bottom:8px;flex-wrap:wrap}
+.gr-add .input{flex:1 1 220px}
+.gr-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.gr-h .linkish{color:var(--muted);text-decoration:underline}
+.modal.bp{max-width:640px}
+.bp-us{display:flex;align-items:center;gap:6px;margin-top:-4px}
+.bp-brands{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.bp-brands .btn{flex:none;white-space:nowrap}
+.bp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.bp-card{display:flex;flex-direction:column;gap:3px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--card);color:var(--fg);font:inherit;cursor:pointer;min-width:0}
+.bp-card:hover,.bp-card:focus-visible{box-shadow:var(--shadow);border-color:var(--faint)}
+.bp-ph{aspect-ratio:1;border-radius:8px;background:#fff;display:grid;place-items:center;overflow:hidden;margin-bottom:4px}
+.bp-ph img{width:100%;height:100%;object-fit:contain}
+.bp-ph.none{background:var(--side)}
+.bp-ph.none::after{content:'No photo';font-size:12px;color:var(--faint)}
+.bp-b{font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bp-n{font-size:12.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bp-s{font-size:12px;color:var(--faint)}
+.bp-mine{border-top:1px solid var(--line);padding-top:12px}
+@media (max-width:640px){ .bp-grid{grid-template-columns:repeat(2,minmax(0,1fr))} .modal.bp{padding:16px} }
 .tips{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
 .tip{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card);font-size:13.5px}
 .tip span{color:var(--muted)}
@@ -2932,6 +2962,106 @@ kcal, p (protein g), c (carbs g), f (fat g) are per serving estimates. Keep step
       return h('div',{class:'row',style:'align-items:flex-start'},h('div',{style:'flex:1;min-width:0'},h('div',{style:'font-weight:500'},x.title),h('div',{class:'small muted'},`${x.minutes||'?'} min · ${x.kcal} kcal · P ${x.p}g · C ${x.c}g · F ${x.f}g (estimates)`),h('div',{class:'small faint'},x.ingredients.slice(0,6).join(', ')+(x.ingredients.length>6?'…':''))),
         saved?h('span',{class:'small muted'},'Saved'):btn('Save',()=>{ const r={id:uid(),fav:false,title:x.title,tags:x.tags,minutes:x.minutes,servings:x.servings,kcal:x.kcal,p:x.p,c:x.c,f:x.f,ingredients:x.ingredients,steps:x.steps,notes:'Suggested by Claude. Nutrition is an estimate.'}; S.recipes.items.push(r); save('recipes'); toast('Saved to My recipes'); },'btn sm','plus')); })):null);
 }
+/* Grocery list: product search with photos (Open Food Facts, free, no key; works on the web version, blocked inside Claude) */
+const OFF_FIELDS='code,product_name,product_name_en,generic_name,brands,quantity,image_front_small_url,image_small_url,image_front_url';
+function offProduct(p){
+  const br=Array.isArray(p.brands)?p.brands.join(', '):String(p.brands||'');
+  const img=p.image_front_small_url||p.image_small_url||p.image_front_url||'';
+  const name=String(p.product_name_en||p.product_name||p.generic_name||'').trim();
+  return {code:String(p.code||''),name:name.slice(0,140),brand:br.split(',')[0].trim().slice(0,60),size:String(p.quantity||'').trim().slice(0,40),img:/^https:\/\//.test(img)?img:''};
+}
+async function offFetch(url,ms=20000){
+  const ac=typeof AbortController==='function'?new AbortController():null; const t=ac&&setTimeout(()=>ac.abort(),ms);
+  try{ const r=await fetch(url,ac?{signal:ac.signal}:{}); if(!r.ok) throw new Error('http '+r.status); return await r.json(); } finally{ if(t) clearTimeout(t); }
+}
+async function searchGroceryProducts(q,us,page){
+  let list=[], more=false;
+  try{
+    const j=await offFetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=24&page=${page}&sort_by=unique_scans_n&fields=${OFF_FIELDS}`+(us?'&tagtype_0=countries&tag_contains_0=contains&tag_0=united-states':''));
+    list=(j.products||[]).map(offProduct); more=num(j.count)>page*24;
+  }catch(e){
+    const j=await offFetch(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q+(us?' countries_tags:"en:united-states"':''))}&page_size=24&page=${page}&fields=${OFF_FIELDS}`);
+    list=(j.hits||[]).map(offProduct); more=num(j.page_count)>page;
+  }
+  return {list:list.filter(x=>x.name||x.brand),more};
+}
+/* "2 cups brown rice, rinsed" -> "brown rice" */
+function groceryQuery(s){
+  return String(s||'').replace(/\(.*?\)/g,' ').split(/[,;]| for | to taste/)[0]
+    .replace(/^[\s\d\/.\-½¼¾⅓⅔⅛x×]+/i,' ')
+    .replace(/^\s*(cups?|c\.|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|liters?|cans?|jars?|packs?|packages?|bags?|boxes?|bottles?|cloves?|pinch(es)?|dash(es)?|handfuls?|bunch(es)?|heads?|slices?|pieces?|sticks?|scoops?|large|medium|small|whole|fresh)\b\.?/gi,' ')
+    .replace(/^\s*of\b/i,' ').replace(/\s+/g,' ').trim()||String(s||'').trim();
+}
+function brandLine(b){ return b?[b.brand,b.name&&b.name!==b.brand?b.name:'',b.size].filter(Boolean).join(' · '):''; }
+function groceryThumb(b,label){
+  return h('span',{class:'gr-thumb'+(b&&b.img?'':' none')},b&&b.img?h('img',{src:b.img,alt:label?`${label} photo`:'',loading:'lazy',referrerpolicy:'no-referrer',onerror:e=>{ e.target.parentNode.classList.add('none'); e.target.remove(); }}):null);
+}
+function brandPicker(query,current,onPick){
+  if(closeModal) closeModal();
+  const P=S.recipes.prep;
+  const st={q:query||'',busy:false,err:'',res:null,more:false,page:1,brand:'',us:P.usOnly!==false,mine:''};
+  const close=()=>{ ov.remove(); document.removeEventListener('keydown',onKey); closeModal=null; };
+  const onKey=e=>{ if(e.key==='Escape') close(); };
+  const modal=h('div',{class:'modal ff bp',role:'dialog','aria-label':'Pick a brand'});
+  const ov=h('div',{class:'overlay',onmousedown:e=>{ if(e.target===ov) close(); }},modal);
+  const pick=b=>{ onPick(b); close(); };
+  const run=async(next)=>{ const q=st.q.trim(); if(!q||st.busy) return;
+    st.busy=true; st.err=''; if(!next){ st.res=null; st.page=1; st.brand=''; } else st.page++; draw();
+    try{ const r=await searchGroceryProducts(q,st.us,st.page); st.res=(next?st.res||[]:[]).concat(r.list.filter(x=>!(st.res||[]).some(y=>y.code&&y.code===x.code))); st.more=r.more&&r.list.length>0;
+      if(!st.res.length) st.err=st.us?'No matches in US stores. Try a simpler name, or turn off “US stores only”.':'No matches. Try a simpler name, or type the brand below.'; }
+    catch(e){ st.err=window.claude?'Product photos work in your web version (rhcuai.github.io/Life-Planner). Inside Claude, outside sites are blocked. You can still type a brand below.':'Couldn’t reach the product database. Check your connection and try again.'; if(next) st.page--; }
+    st.busy=false; draw(); };
+  const draw=()=>{
+    const kids=[];
+    kids.push(h('div',{class:'ff-top'},h('h2',null,'Pick a brand'),h('button',{type:'button',class:'icon-btn','aria-label':'Close',onclick:close},ic('x'))));
+    const inp=h('input',{class:'input',id:'bpq',type:'search',placeholder:'Search products, e.g. peanut butter',value:st.q,enterkeyhint:'search',oninput:e=>st.q=e.target.value,onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); e.target.blur(); run(false); } }});
+    kids.push(h('div',{class:'ff-search'},inp,btn(st.busy&&!st.res?'Searching…':'Search',()=>run(false),'btn primary')));
+    kids.push(h('label',{class:'bp-us small muted'},h('input',{type:'checkbox',checked:st.us,onchange:e=>{ st.us=e.target.checked; P.usOnly=st.us; save('recipes',{quiet:true}); if(st.q.trim()) run(false); }}),'US stores only'));
+    if(st.err) kids.push(h('div',{class:'small over'},st.err));
+    if(st.res&&st.res.length){
+      const counts={}; st.res.forEach(x=>{ if(x.brand) counts[x.brand]=(counts[x.brand]||0)+1; });
+      const brands=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]).slice(0,12);
+      if(brands.length>1) kids.push(h('div',{class:'bp-brands',role:'group','aria-label':'Filter by brand'},
+        h('button',{type:'button',class:'btn sm'+(st.brand?'':' primary'),onclick:()=>{st.brand='';draw();}},'All brands'),
+        brands.map(b=>h('button',{type:'button',class:'btn sm'+(st.brand===b?' primary':''),onclick:()=>{st.brand=st.brand===b?'':b;draw();}},b))));
+      const shown=st.res.filter(x=>!st.brand||x.brand===st.brand);
+      kids.push(h('div',{class:'bp-grid'},shown.map(x=>h('button',{type:'button',class:'bp-card',onclick:()=>pick(x),'aria-label':`Pick ${[x.brand,x.name,x.size].filter(Boolean).join(', ')}`},
+        h('span',{class:'bp-ph'+(x.img?'':' none')},x.img?h('img',{src:x.img,alt:'',loading:'lazy',referrerpolicy:'no-referrer',onerror:e=>{ e.target.parentNode.classList.add('none'); e.target.remove(); }}):null),
+        h('span',{class:'bp-b'},x.brand||'No brand listed'),h('span',{class:'bp-n'},x.name),x.size?h('span',{class:'bp-s'},x.size):null))));
+      if(st.more) kids.push(h('div',null,btn(st.busy?'Loading…':'Show more',()=>run(true),'btn sm')));
+      kids.push(h('p',{class:'small faint',style:'margin:0'},'Photos and products from Open Food Facts, a free database filled in by shoppers. Some items may be missing or out of date.'));
+    } else if(st.busy) kids.push(h('div',{class:'small muted'},'Searching products…'));
+    else if(!st.err) kids.push(h('p',{class:'small faint',style:'margin:0'},'Search an item to see product photos from different brands, then tap the one you want.'));
+    const mine=h('input',{class:'input',placeholder:'Or type a brand yourself',value:st.mine,oninput:e=>st.mine=e.target.value,onkeydown:e=>{ if(e.key==='Enter'&&st.mine.trim()){ e.preventDefault(); pick({brand:st.mine.trim().slice(0,60)}); } }});
+    kids.push(h('div',{class:'ff-search bp-mine'},mine,btn('Use',()=>{ if(st.mine.trim()) pick({brand:st.mine.trim().slice(0,60)}); },'btn sm')));
+    if(current&&(current.brand||current.name)) kids.push(h('div',{class:'modal-acts'},h('div',{class:'small muted',style:'align-self:center'},'Now: '+brandLine(current)),h('div',null,btn('Remove brand',()=>pick(null),'btn ghost sm'))));
+    modal.replaceChildren(...kids);
+  };
+  closeModal=close; document.addEventListener('keydown',onKey); document.body.append(ov); draw();
+  if(st.q.trim()) run(false); else setTimeout(()=>{ const i=$('#bpq'); if(i) i.focus(); },30);
+}
+function groceryBlock(P,items,shop){
+  P.extra=Array.isArray(P.extra)?P.extra:[]; P.brands=P.brands&&typeof P.brands==='object'?P.brands:{};
+  const total=shop.length+P.extra.length, got=shop.filter(s=>P.got[s.from+'|'+s.ing]).length+P.extra.filter(x=>x.done).length;
+  const addInp=h('input',{class:'input',id:'gradd',placeholder:'Add an item, e.g. peanut butter',enterkeyhint:'done',onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); add(false); } }});
+  const add=(find)=>{ const v=addInp.value.trim().slice(0,120); if(!v){ if(find) brandPicker('',null,b=>{ if(!b) return; const x={id:uid(),name:b.name||b.brand,done:false}; setBrand(x,b); P.extra.push(x); save('recipes'); toast('Added to your list'); }); else addInp.focus(); return; }
+    if(!find){ P.extra.push({id:uid(),name:v,done:false}); save('recipes'); setTimeout(()=>{ const i=$('#gradd'); if(i) i.focus(); },30); return; }
+    brandPicker(v,null,b=>{ const x={id:uid(),name:v,done:false}; setBrand(x,b); P.extra.push(x); save('recipes'); toast('Added to your list'); }); };
+  const setBrand=(x,b)=>{ ['brand','size','img','code'].forEach(k=>delete x[k]); delete x.pname; if(b&&b.name&&b.name!==x.name) x.pname=b.name; if(b){ ['brand','size','img','code'].forEach(k=>{ if(b[k]) x[k]=b[k]; }); } };
+  const row=(label,b,on,toggle,onBrand,onRemove)=>h('div',{class:'gr-row'+(on?' done':'')},chk(on,toggle,label),
+    groceryThumb(b,label),
+    h('div',{class:'gr-t'},h('span',{class:'gr-n'},label),b&&b.brand?h('span',{class:'gr-b'},brandLine({brand:b.brand,name:b.pname||b.name,size:b.size})):null),
+    h('button',{type:'button',class:'btn ghost sm gr-pick',onclick:onBrand,'aria-label':(b&&b.brand?'Change brand for ':'Pick a brand for ')+label},ic('search'),b&&b.brand?'Change':'Brand'),
+    onRemove?h('button',{type:'button',class:'icon-btn','aria-label':'Remove '+label,onclick:onRemove},ic('x')):null);
+  const doneN=P.extra.filter(x=>x.done).length;
+  return block('Grocery list',h('span',{class:'small muted'},total?`${got} of ${total}`:''),
+    h('div',{class:'ff-search gr-add'},addInp,h('div',{style:'display:flex;gap:6px'},btn('Add',()=>add(false),'btn sm','plus'),btn('Find brand',()=>add(true),'btn sm primary','search'))),
+    P.extra.length?h('div',{class:'shop-g'},h('div',{class:'small muted shop-h gr-h'},h('span',null,'My items'),doneN?h('button',{type:'button',class:'linkish small',onclick:()=>{ P.extra=P.extra.filter(x=>!x.done); save('recipes'); }},`Clear ${doneN} checked`):null),
+      P.extra.map(x=>row(x.name,x,!!x.done,()=>{ x.done=!x.done; save('recipes'); },()=>brandPicker(x.name,x.brand?{brand:x.brand,name:x.pname,size:x.size}:null,b=>{ setBrand(x,b); save('recipes'); }),()=>{ P.extra=P.extra.filter(y=>y!==x); save('recipes'); }))):null,
+    items.map(({r})=>(r.ingredients||[]).length?h('div',{class:'shop-g'},h('div',{class:'small muted shop-h'},'For '+r.title),(r.ingredients||[]).map(ing=>{ const k=r.title+'|'+ing, on=!!P.got[k], b=P.brands[k];
+      return row(ing,b?{brand:b.brand,pname:b.name,size:b.size,img:b.img}:null,on,()=>{ if(on) delete P.got[k]; else P.got[k]=1; save('recipes'); },()=>brandPicker(groceryQuery(ing),b||null,nb=>{ if(nb) P.brands[k]=nb; else delete P.brands[k]; save('recipes'); }),null); })):null),
+    total?null:h('div',{class:'empty'},'Add items above, or add recipes to your prep and their ingredients show up here. Tap Brand on any item to see product photos and pick the one you want.'));
+}
 function prepTab(){
   const P=S.recipes.prep=S.recipes.prep&&typeof S.recipes.prep==='object'?S.recipes.prep:{items:[],got:{}}; P.items=P.items||[]; P.got=P.got||{};
   const resolve=it=>it.ref.startsWith('idea:')?IDEAS.find(x=>'idea:'+x.id===it.ref):S.recipes.items.find(x=>x.id===it.ref);
@@ -2944,11 +3074,9 @@ function prepTab(){
     block('This week’s prep',P.items.length?btn('Clear',()=>{ P.items=[]; P.got={}; save('recipes'); },'btn ghost sm'):null,
       h('div',{class:'ff-search',style:'margin-bottom:6px'},addSel,btn('Add',()=>{ if(!addSel.value) return; P.items.push({ref:addSel.value}); save('recipes'); },'btn sm','plus')),
       items.length?h('div',{class:'rows'},items.map(({it,r})=>h('div',{class:'row'},h('button',{class:'title grow',style:'flex:1;text-align:left;min-width:0',onclick:()=>{ if(it.ref.startsWith('idea:')){V.rtab='ideas';V.idea=r.id;} else {V.rtab='mine';V.recipe=r.id;} render(true); }},r.title),
-        h('span',{class:'small muted num',style:'white-space:nowrap'},`${r.servings||'?'} servings`),h('button',{type:'button',class:'icon-btn','aria-label':'Remove '+r.title,onclick:()=>{ P.items=P.items.filter(x=>x!==it); save('recipes'); }},ic('x'))))):h('div',{class:'empty'},'Pick 2 or 3 recipes to cook ahead. The ingredients become your shopping list.'),
+        h('span',{class:'small muted num',style:'white-space:nowrap'},`${r.servings||'?'} servings`),h('button',{type:'button',class:'icon-btn','aria-label':'Remove '+r.title,onclick:()=>{ P.items=P.items.filter(x=>x!==it); save('recipes'); }},ic('x'))))):h('div',{class:'empty'},'Pick 2 or 3 recipes to cook ahead. The ingredients go on your grocery list.'),
       items.length?h('div',{class:'small muted',style:'margin-top:6px'},`About ${totals.meals} meals · ${Math.round(totals.kcal/Math.max(1,totals.meals))} kcal and ${Math.round(totals.p/Math.max(1,totals.meals))}g protein per meal on average.`):null),
-    block('Shopping list',shop.length?h('span',{class:'small muted'},`${shop.filter((s,i)=>P.got[s.from+'|'+s.ing]).length} of ${shop.length}`):null,
-      shop.length?h('div',null,items.map(({r})=>h('div',{class:'shop-g'},h('div',{class:'small muted shop-h'},r.title),(r.ingredients||[]).map(ing=>{ const k=r.title+'|'+ing, on=!!P.got[k];
-        return h('div',{class:'ing'+(on?' done':'')},chk(on,()=>{ if(on) delete P.got[k]; else P.got[k]=1; save('recipes'); },ing),h('span',null,ing)); })))):h('div',{class:'empty'},'Add recipes to build your list.'))),
+    groceryBlock(P,items,shop)),
     h('section',{class:'block',style:'margin-top:28px'},h('div',{class:'block-h'},h('h3',null,'Meal prep tips')),h('div',{class:'tips'},PREP_TIPS.map(([t,d])=>h('div',{class:'tip'},h('b',null,t),h('span',null,d))))),
     h('div',{style:'margin-top:24px'},btn('See meal-prep friendly ideas',()=>{V.rtab='ideas';V.ifilter='All';V.ifilter='Meal prep';render(true)},'btn'))];
 }
@@ -2959,7 +3087,7 @@ function pageRecipes(){
   if(r) return recipeDetail(r);
   const rtabs=h('div',{class:'fin-tabs'},seg([['mine','My recipes'],['ideas','Ideas'],['prep','Meal prep']],rtab,v=>{V.rtab=v;V.idea=null;V.recipe=null;render(true)}));
   if(rtab==='ideas') return page('recipes','Recipes','Ideas to cook, with nutrition per serving. Save any you like to My recipes.',[btn('New recipe',()=>editRecipe(null),'btn primary','plus')],rtabs,ideasTab());
-  if(rtab==='prep') return page('recipes','Recipes','Plan what to cook ahead this week and get a shopping list.',[btn('New recipe',()=>editRecipe(null),'btn primary','plus')],rtabs,prepTab());
+  if(rtab==='prep') return page('recipes','Recipes','Plan what to cook ahead this week and build your grocery list.',[btn('New recipe',()=>editRecipe(null),'btn primary','plus')],rtabs,prepTab());
   const q=V.rq.toLowerCase(); const allTags=[...new Set(S.recipes.items.flatMap(x=>x.tags||[]))].sort();
   const list=S.recipes.items.filter(x=>(!q||x.title.toLowerCase().includes(q)||(x.ingredients||[]).some(i=>i.toLowerCase().includes(q)))&&(!V.rtag||(x.tags||[]).includes(V.rtag)));
   const search=h('input',{class:'input',id:'rsearch',placeholder:'Search recipes or ingredients',value:V.rq,style:'max-width:300px',oninput:e=>{ V.rq=e.target.value; const pos=e.target.selectionStart; render(true); const s=$('#rsearch'); if(s){ s.focus(); s.setSelectionRange(pos,pos);} }});
