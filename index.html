@@ -875,6 +875,36 @@ table.hgrid td.hname{text-align:left;padding-right:12px;white-space:nowrap;font-
   .ms-foot .linkbtn{text-align:left}
 }
 @media (max-width:820px) and (pointer:coarse){ body:has(#main input:focus,#main textarea:focus) .navbar{display:none} }
+/* Colorful sections: every page has its own colour (uses the t-* palette, so it follows light/dark). Off with Appearance > Colorful sections. */
+:root:not(.lp-plain) .nav a .nav-ic{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:var(--tb);color:var(--tf);flex:none}
+:root:not(.lp-plain) .nav a .nav-ic .ico{color:inherit}
+:root:not(.lp-plain) .nav a .nav-ic .ico svg{width:15px;height:15px;stroke-width:1.9}
+:root:not(.lp-plain) .nav a.on{background:color-mix(in srgb,var(--tb) 55%,var(--side));color:var(--fg)}
+:root:not(.lp-plain) .page.sec>.ph{background:linear-gradient(120deg,var(--tb),color-mix(in srgb,var(--tb) 35%,var(--bg)) 70%);border-radius:calc(var(--radius) + 6px);padding:20px clamp(16px,3vw,26px) 18px;margin-bottom:26px}
+:root:not(.lp-plain) .page.sec>.ph .ph-icon{background:var(--bg);border-color:transparent;color:var(--tf);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+:root:not(.lp-plain) .page.sec>.ph h1{color:color-mix(in srgb,var(--tf) 55%,var(--fg))}
+:root:not(.lp-plain) .page.sec>.ph .ph-sub{color:color-mix(in srgb,var(--tf) 45%,var(--muted))}
+:root:not(.lp-plain) .page.sec>.ph .btn:not(.primary){background:color-mix(in srgb,var(--bg) 80%,transparent);border-color:color-mix(in srgb,var(--tf) 18%,transparent)}
+:root:not(.lp-plain) .page.sec .block-h{border-bottom-color:color-mix(in srgb,var(--tf) 30%,var(--line))}
+:root:not(.lp-plain) .stats.tiles-c{background:none;border:0;gap:10px;overflow:visible}
+:root:not(.lp-plain) .stats.tiles-c .stat.tile{background:var(--tb);border-radius:calc(var(--radius) + 2px);padding:12px 14px 13px;position:relative}
+:root:not(.lp-plain) .stats.tiles-c .stat.tile:hover{background:color-mix(in srgb,var(--tb) 80%,var(--tf))}
+:root:not(.lp-plain) .stats.tiles-c .stat .k{color:var(--tf);font-weight:600;display:flex;align-items:center;gap:6px}
+:root:not(.lp-plain) .stats.tiles-c .stat .k .ico svg{width:15px;height:15px;stroke-width:2}
+:root:not(.lp-plain) .stats.tiles-c .stat .v{color:color-mix(in srgb,var(--tf) 70%,var(--fg))}
+:root:not(.lp-plain) .stats.tiles-c .stat .s{color:color-mix(in srgb,var(--tf) 60%,var(--muted))}
+.stats.tiles-c .stat .k .ico{display:none}
+:root:not(.lp-plain) .stats.tiles-c .stat .k .ico{display:inline-grid}
+@media (max-width:640px){ :root:not(.lp-plain) .stats.tiles-c{gap:8px} }
+@media (max-width:820px){
+  :root:not(.lp-plain) .nb-i.on{color:var(--tf)}
+  :root:not(.lp-plain) .nb-i.on .nb-ic::before{content:"";position:absolute;inset:-4px -14px;border-radius:99px;background:var(--tb);z-index:-1}
+  .nb-ic{z-index:0}
+  :root:not(.lp-plain) .ms-it{background:color-mix(in srgb,var(--tb) 50%,var(--bg))}
+  :root:not(.lp-plain) .ms-it .ico{color:var(--tf)}
+  :root:not(.lp-plain) .ms-it.on{background:var(--tb);color:var(--fg);box-shadow:inset 0 0 0 1.5px var(--tf)}
+  :root:not(.lp-plain) .topbar{background:color-mix(in srgb,var(--tb,var(--bg)) 45%,var(--bg))}
+}
 @keyframes msUp{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){ .ms-panel{animation:none} }
 </style>
@@ -1299,8 +1329,11 @@ function exampleBanner(){
     h('div',{class:'acts'}, btn('Keep examples',()=>{ META.example=false; saveMeta(); const now=Date.now(); for(const d in DOCS){ if(d==='prefs') continue; S[d]._u=now; persistLocal(d); queueDb(d);} render(true); },'btn'),
       btn('Start fresh',()=>{ const now=Date.now(); for(const d in DOCS){ if(d==='prefs') continue; S[d]=DOCS[d](); S[d]._u=now; persistLocal(d); queueDb(d);} META.example=false; saveMeta(); render(true); toast('Planner cleared'); },'btn primary')));
 }
+/* Section colours (t-* palette) */
+const SEC_COLOR={today:'orange',calendar:'blue',tasks:'purple',week:'brown',goals:'pink',finances:'green',habits:'yellow',workouts:'red',calories:'orange',cycle:'pink',recipes:'yellow',movies:'purple',appearance:'gray'};
+const secC=k=>'t-'+(SEC_COLOR[k]||'gray');
 function page(icon,title,sub,actions,...content){
-  return h('div',{class:'page'}, h('header',{class:'ph'}, h('div',{class:'ph-icon'},ic(icon)), h('div',{class:'ph-row'}, h('h1',null,title), h('div',{class:'ph-actions'},actions||null)), sub&&h('p',{class:'ph-sub'},sub)), icon==='today'?exampleBanner():null, content);
+  return h('div',{class:'page sec '+secC(route())}, h('header',{class:'ph'}, h('div',{class:'ph-icon'},ic(icon)), h('div',{class:'ph-row'}, h('h1',null,title), h('div',{class:'ph-actions'},actions||null)), sub&&h('p',{class:'ph-sub'},sub)), icon==='today'?exampleBanner():null, content);
 }
 
 /* Today */
@@ -1318,7 +1351,7 @@ const TILES={
 const DEFAULT_TILES=['calories','habits','workouts','tasks'];
 function todayTiles(d){
   const sel=(Array.isArray(S.prefs.todayTiles)?S.prefs.todayTiles:DEFAULT_TILES).filter(k=>TILES[k]);
-  const tiles=sel.map(k=>{ const [lab,fn,r]=TILES[k]; const [v,sub]=fn(d); return h('button',{type:'button',class:'stat tile',onclick:()=>go(r)},h('div',{class:'k'},lab),h('div',{class:'v'},v),h('div',{class:'s'},sub)); });
+  const tiles=sel.map(k=>{ const [lab,fn,r]=TILES[k]; const [v,sub]=fn(d); return h('button',{type:'button',class:'stat tile '+secC(r),onclick:()=>go(r)},h('div',{class:'k'},ic(ROUTES[r][1]),lab),h('div',{class:'v'},v),h('div',{class:'s'},sub)); });
   const toggle=k=>{ const cur=sel.slice(); const i=cur.indexOf(k); if(i>=0) cur.splice(i,1); else cur.push(k); S.prefs.todayTiles=cur; save('prefs'); };
   const move=(k,n)=>{ const cur=sel.slice(); const i=cur.indexOf(k), j=i+n; if(j<0||j>=cur.length) return; [cur[i],cur[j]]=[cur[j],cur[i]]; S.prefs.todayTiles=cur; save('prefs'); };
   return h('div',{style:'margin-bottom:28px'},
@@ -1329,7 +1362,7 @@ function todayTiles(d){
         return h('div',{class:'tile-opt'+(on?' on':'')},
           h('button',{type:'button',class:'tile-tog','aria-pressed':on?'true':'false',onclick:()=>toggle(k)},h('span',{class:'chk'+(on?' on':'')}),TILES[k][0]),
           on?h('span',{class:'tile-ord'},h('button',{type:'button',class:'icon-btn','aria-label':'Move '+TILES[k][0]+' earlier',disabled:i===0,onclick:()=>move(k,-1)},ic('left')),h('button',{type:'button',class:'icon-btn','aria-label':'Move '+TILES[k][0]+' later',disabled:i===sel.length-1,onclick:()=>move(k,1)},ic('right'))):null); }))):null,
-    tiles.length?h('div',{class:'stats'},tiles):(V.editTiles?null:h('div',{class:'empty'},'No tiles shown. Tap Customize to add some.')));
+    tiles.length?h('div',{class:'stats tiles-c'},tiles):(V.editTiles?null:h('div',{class:'empty'},'No tiles shown. Tap Customize to add some.')));
 }
 function pageToday(){
   const t=today(), now=new Date();
@@ -3274,7 +3307,7 @@ const BODY_FONTS=[['','Template default','Uses the template’s font',null],['dm
 function isDark(){ const r=document.documentElement; if(r.classList.contains('lp-dark')) return true; if(r.classList.contains('lp-light')) return false; if(r.getAttribute('data-theme')) return r.getAttribute('data-theme')==='dark'; return window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches; }
 function applyPrefs(){
   const p=S.prefs||DOCS.prefs(), r=document.documentElement;
-  r.classList.toggle('lp-light',p.mode==='light'); r.classList.toggle('lp-dark',p.mode==='dark');
+  r.classList.toggle('lp-plain',p.colorful===false); r.classList.toggle('lp-light',p.mode==='light'); r.classList.toggle('lp-dark',p.mode==='dark');
   if(p.tpl&&p.tpl!=='classic') r.setAttribute('data-tpl',p.tpl); else r.removeAttribute('data-tpl');
   const tf=TITLE_FONTS.find(f=>f[0]===p.titleFont), bf=BODY_FONTS.find(f=>f[0]===p.bodyFont);
   if(tf&&tf[3]){ r.style.setProperty('--font-title',tf[3]); r.style.setProperty('--title-w',tf[4]); r.style.setProperty('--title-scale',tf[5]); r.style.setProperty('--title-ls',tf[6]); } else ['--font-title','--title-w','--title-scale','--title-ls'].forEach(k=>r.style.removeProperty(k));
@@ -3297,6 +3330,7 @@ function pageAppearance(){
         (()=>{ let armed=false; const b=h('button',{type:'button',class:'btn danger',onclick:()=>{ if(!armed){ armed=true; b.textContent='Click again to delete everything'; return; } const now=Date.now(); for(const d in DOCS){ if(d==='prefs') continue; S[d]=DOCS[d](); S[d]._u=now; persistLocal(d); queueDb(d);} META.example=false; saveMeta(); render(true); toast('All entries cleared'); }},'Clear all entries'); return b; })())),
       block('Phone tab bar',h('span',{class:'small faint'},'The four pages at the bottom of the screen on your phone. Everything else is under More.'),h('div',{style:'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px'},navTabs().map((k,i)=>h('label',{style:'display:flex;flex-direction:column;gap:4px'},h('span',{class:'small muted'},'Tab '+(i+1)),
         h('select',{class:'input',id:'navTab'+i,onchange:e=>{ const t=navTabs(), v=e.target.value, j=t.indexOf(v); if(j>=0) t[j]=t[i]; t[i]=v; setPref('navTabs',t); }},Object.keys(ROUTES).map(r=>h('option',{value:r,selected:r===k},ROUTES[r][0]))))))),
+      block('Colorful sections',null,h('div',{style:'display:flex;align-items:center;gap:12px;flex-wrap:wrap'},h('span',{class:'muted',style:'flex:1;min-width:220px'},'Give every page its own colour in the menu, page headers and Today tiles.'),seg([['on','On'],['off','Off']],S.prefs.colorful===false?'off':'on',v=>setPref('colorful',v==='on')))),
       block('Calendar',null,h('div',{style:'display:flex;align-items:center;gap:12px;flex-wrap:wrap'},h('span',null,'Weeks start on'),seg([['0','Sunday'],['1','Monday']],String(wkStart()),v=>setPref('weekStart',+v)))),
       block('Light or dark',null,h('div',{class:'modes'},MODES.map(([v,l,d])=>h('button',{type:'button',class:'opt'+(p.mode===v?' on':''),'aria-pressed':p.mode===v?'true':'false',onclick:()=>setPref('mode',v)},modePrev(v),h('div',{class:'meta'},h('b',null,l),h('span',null,d)))))),
       block('Template',h('span',{class:'small faint'},'Picking one also resets the fonts below to match it'),h('div',{class:'opts'},TPLS.map(([v,l,d,font,w,al,ad])=>h('button',{type:'button',class:'opt'+((p.tpl||'classic')===v?' on':''),'aria-pressed':(p.tpl||'classic')===v?'true':'false',onclick:()=>{ S.prefs.titleFont=''; S.prefs.bodyFont=''; setPref('tpl',v); }},
@@ -3331,7 +3365,7 @@ function renderSide(){
   const side=$('#side'); const cur=route(); let grp='';
   const nav=h('nav',{class:'nav'});
   for(const k in ROUTES){ const [title,icon,,g]=ROUTES[k]; if(g!==grp){ grp=g; nav.append(h('div',{class:'nav-group'},g)); }
-    const c=counts(k); nav.append(h('a',{href:'#'+k,class:cur===k?'on':null,'aria-current':cur===k?'page':null,onclick:()=>{closeSide(); if(k==='recipes') V.recipe=null;}},ic(icon),title,c!=null?h('span',{class:'count num'},c):null)); }
+    const c=counts(k); nav.append(h('a',{href:'#'+k,class:secC(k)+(cur===k?' on':''),'aria-current':cur===k?'page':null,onclick:()=>{closeSide(); if(k==='recipes') V.recipe=null;}},h('span',{class:'nav-ic'},ic(icon)),title,c!=null?h('span',{class:'count num'},c):null)); }
   const syncEl=h('div',{id:'sync'}); renderSync(syncEl);
   side.replaceChildren(
     h('div',{class:'ws'},h('div',{class:'ws-mark'},'L'),h('div',{style:'flex:1;min-width:0'},h('div',{class:'ws-name'},'Life Planner'),h('div',{class:'ws-sub'},new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'}))),
@@ -3340,6 +3374,7 @@ function renderSide(){
     nav,
     h('div',{class:'side-foot'},syncEl,installBtn(),h('button',{class:'linkbtn',onclick:downloadBackup},'Download a backup'),h('button',{class:'linkbtn',onclick:()=>$('#restoreFile').click()},'Restore from a backup')));
   $('#topTitle').textContent=ROUTES[cur][0];
+  { const tb=$('.topbar'); if(tb) tb.className='topbar '+secC(cur); }
   renderNav();
   const ml=$('#menuLabel'); if(ml) ml.textContent=(window.innerWidth>820&&document.querySelector('.app').classList.contains('collapsed'))?'Show sidebar':'Menu';
 }
@@ -3367,9 +3402,9 @@ function navGo(k){ const was=route()===k; moreOpen=false; if(k==='recipes') V.re
 function renderNav(){
   const el=$('#navbar'); if(!el) return; const cur=route(), tabs=navTabs(), elsewhere=!tabs.includes(cur);
   el.replaceChildren(...tabs.map(k=>{ const on=cur===k&&!moreOpen, c=counts(k);
-      return h('a',{href:'#'+k,class:'nb-i'+(on?' on':''),'aria-current':on?'page':null,onclick:()=>navGo(k)},
+      return h('a',{href:'#'+k,class:'nb-i '+secC(k)+(on?' on':''),'aria-current':on?'page':null,onclick:()=>navGo(k)},
         h('span',{class:'nb-ic'},ic(ROUTES[k][1]),typeof c==='number'?h('span',{class:'nb-badge num'},c>99?'99+':c):null),h('span',{class:'nb-l'},navLabel(k))); }),
-    h('button',{type:'button',class:'nb-i'+(moreOpen||elsewhere?' on':''),'aria-expanded':moreOpen?'true':'false','aria-controls':'moreSheet',onclick:()=>openMore(!moreOpen)},
+    h('button',{type:'button',class:'nb-i '+(elsewhere&&!moreOpen?secC(cur):'t-gray')+(moreOpen||elsewhere?' on':''),'aria-expanded':moreOpen?'true':'false','aria-controls':'moreSheet',onclick:()=>openMore(!moreOpen)},
       h('span',{class:'nb-ic'},ic('more')),h('span',{class:'nb-l'},'More')));
   renderMore();
 }
@@ -3379,7 +3414,7 @@ function renderMore(){
   const cur=route(), tabs=navTabs(); let grp='', grid=null; const parts=[];
   for(const k in ROUTES){ if(tabs.includes(k)) continue; const [title,icon,,g]=ROUTES[k];
     if(g!==grp){ grp=g; parts.push(h('div',{class:'ms-g'},g)); grid=h('div',{class:'ms-grid'}); parts.push(grid); }
-    grid.append(h('a',{href:'#'+k,class:'ms-it'+(cur===k?' on':''),'aria-current':cur===k?'page':null,onclick:()=>{ navGo(k); renderNav(); }},ic(icon),title)); }
+    grid.append(h('a',{href:'#'+k,class:'ms-it '+secC(k)+(cur===k?' on':''),'aria-current':cur===k?'page':null,onclick:()=>{ navGo(k); renderNav(); }},ic(icon),title)); }
   const syncEl=h('div'); renderSync(syncEl);
   el.replaceChildren(h('div',{class:'ms-scrim',onclick:()=>openMore(false)}),
     h('div',{class:'ms-panel',role:'dialog','aria-label':'All pages'},h('div',{class:'ms-grab'}),...parts,
