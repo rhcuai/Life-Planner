@@ -1988,19 +1988,20 @@ const ACCT_TYPES=['Checking','Savings','High-yield savings','Cash','Investment',
 const ord=n=>{ const s=['th','st','nd','rd'], v=n%100; return n+(s[(v-20)%10]||s[v]||s[0]); };
 const dueIn=(ym,day)=>{ const [y,m]=ym.split('-').map(Number); const dim=new Date(y,m,0).getDate(); return `${ym}-${pad(Math.min(Math.max(1,num(day)||1),dim))}`; };
 const monthIncome=ym=>S.money.tx.filter(x=>x.type==='income'&&x.date&&x.date.startsWith(ym)).reduce((s,x)=>s+num(x.amount),0);
-function billAmount(b,ym){ return b.kind==='tithe'&&num(b.pct)>0?Math.round(monthIncome(ym)*num(b.pct))/100:num(b.amount); }
+const perPay=(b,amt)=>num(b.pct)>0?r2(num(amt)*num(b.pct)/100):num(b.amount);
+function billAmount(b,ym){ if(b.every) return r2(perPay(b,S.money.pay?S.money.pay.amount:0)/payShare()); return b.kind==='tithe'&&num(b.pct)>0?Math.round(monthIncome(ym)*num(b.pct))/100:num(b.amount); }
 const isPaid=(ym,id)=>(S.money.paid[ym]||[]).includes(id);
 function togglePaid(ym,id){ const M=S.money; const l=M.paid[ym]=M.paid[ym]||[]; const i=l.indexOf(id); if(i>=0) l.splice(i,1); else l.push(id); if(!l.length) delete M.paid[ym]; save('money'); }
 function acctOpts(){ return [['','None'],...S.money.accounts.map(a=>[a.id,a.name])]; }
 function editBill(b,defaults={}){
   const isNew=!b, M=moneyEnsure();
-  openForm({title:isNew?'Add a bill':'Edit bill',data:b?Object.assign({},b,{autopay:b.autopay?'yes':'no',when:b.nodue?'none':'day'}):Object.assign({kind:'bill',due:1,autopay:'no',when:'day'},defaults),
+  openForm({title:isNew?'Add a bill':'Edit bill',data:b?Object.assign({},b,{autopay:b.autopay?'yes':'no',when:b.every?'paycheck':b.nodue?'none':'day'}):Object.assign({kind:'bill',due:1,autopay:'no',when:'day'},defaults),
     fields:[{key:'name',label:'Name',full:true,required:true,ph:'e.g. Rent, Electric, Phone, Car payment'},{key:'kind',label:'Type',type:'select',options:BILL_KINDS},
-      {key:'amount',label:'Amount',type:'number',ph:'0.00'},{key:'when',label:'Due date',type:'select',options:[['day','Due on a set day each month'],['none','No set due date']],hint:'No set due date: a share is set aside from every paycheck instead.'},{key:'due',label:'Due day of the month',type:'number',ph:'1 to 31',hint:'Only used when it has a set day.'},
-      {key:'pct',label:'Or % of each paycheck (tithe)',type:'number',ph:'e.g. 10',hint:'Tip: the Tithe line on the Paychecks page already does this.'},
+      {key:'amount',label:'Amount',type:'number',ph:'0.00',hint:'For Every paycheck, the amount from each paycheck.'},{key:'when',label:'Due date',type:'select',options:[['day','Monthly, due on a set day'],['none','Monthly, no set due date'],['paycheck','Every paycheck']],hint:'Every paycheck: the amount (or %) comes off each paycheck, like giving to family. Monthly with no set date: a share is set aside from each paycheck.'},{key:'due',label:'Due day of the month',type:'number',ph:'1 to 31',hint:'Only used when it has a set day.'},
+      {key:'pct',label:'Or % of each paycheck',type:'number',ph:'e.g. 10',hint:'Use with Every paycheck, e.g. 10 for a tithe.'},
       {key:'account',label:'Paid from / saved to',type:'select',options:acctOpts()},{key:'autopay',label:'Autopay',type:'select',options:[['no','No'],['yes','Yes']]},
       {key:'note',label:'Note',full:true}],
-    onSave:o=>{ o.amount=Math.abs(num(o.amount)); o.due=Math.min(31,Math.max(1,Math.round(num(o.due))||1)); o.pct=Math.abs(num(o.pct))||''; o.autopay=o.autopay==='yes'; o.nodue=o.when==='none'; delete o.when;
+    onSave:o=>{ o.amount=Math.abs(num(o.amount)); o.due=Math.min(31,Math.max(1,Math.round(num(o.due))||1)); o.pct=Math.abs(num(o.pct))||''; o.autopay=o.autopay==='yes'; o.nodue=o.when==='none'; o.every=o.when==='paycheck'; delete o.when;
       if(isNew){ const first=!M.bills.length; M.bills.push(Object.assign({id:uid()},o)); if(first&&M.pay) (M.pay.buckets||[]).forEach(x=>{ if(x.kind==='bills'&&x.mode!=='$') x.mode='auto'; }); toast('Bill added'); } else Object.assign(b,o); save('money'); },
     onDelete:isNew?null:()=>{ M.bills=M.bills.filter(x=>x!==b); save('money'); }});
 }
@@ -2038,11 +2039,11 @@ function addToGoal(g){
 const goalSaved=g=>{ const a=g.account&&S.money.accounts.find(x=>x.id===g.account); return a?num(a.balance):num(g.saved); };
 function moneyBills(ym){
   const M=S.money, t=today(), cur=ym===t.slice(0,7);
-  const items=[...M.bills.map(b=>({b,card:false,nodue:!!b.nodue,date:b.nodue?ym+'-01':dueIn(ym,b.due),amt:billAmount(b,ym)})),...M.cards.map(c=>({b:c,card:true,date:dueIn(ym,c.due),amt:num(c.minPay)}))].sort((x,y)=>(x.nodue-y.nodue)||x.date.localeCompare(y.date));
+  const items=[...M.bills.map(b=>({b,card:false,nodue:!!(b.nodue||b.every),every:!!b.every,date:(b.nodue||b.every)?ym+'-01':dueIn(ym,b.due),amt:billAmount(b,ym)})),...M.cards.map(c=>({b:c,card:true,date:dueIn(ym,c.due),amt:num(c.minPay)}))].sort((x,y)=>(x.nodue-y.nodue)||x.date.localeCompare(y.date));
   const total=items.reduce((s,x)=>s+x.amt,0), paid=items.filter(x=>isPaid(ym,x.b.id)).reduce((s,x)=>s+x.amt,0);
   const tith=M.bills.filter(b=>b.kind==='tithe').reduce((s,b)=>s+billAmount(b,ym),0), sav=M.bills.filter(b=>b.kind==='savings').reduce((s,b)=>s+billAmount(b,ym),0);
   const row=x=>{ const p=isPaid(ym,x.b.id), late=!p&&!x.nodue&&x.date<t, days=Math.round((pd(x.date)-pd(t))/864e5);
-    const when=p?'Paid':x.nodue?'No set due date':late?'Overdue':cur&&days===0?'Due today':cur&&days>0&&days<=7?`Due in ${days} day${days>1?'s':''}`:`Due the ${ord(pd(x.date).getDate())}`;
+    const when=p?'Paid':x.every?'Every paycheck (about this much a month)':x.nodue?'No set due date':late?'Overdue':cur&&days===0?'Due today':cur&&days>0&&days<=7?`Due in ${days} day${days>1?'s':''}`:`Due the ${ord(pd(x.date).getDate())}`;
     const kind=x.card?'card':x.b.kind||'bill';
     return h('div',{class:'row bill'+(p?' done':'')}, chk(p,()=>togglePaid(ym,x.b.id),(p?'Mark unpaid: ':'Mark paid: ')+x.b.name),
       x.nodue?h('span',{class:'bill-day num'},h('b',null,'–'),'any'):h('span',{class:'bill-day num'},h('b',null,pd(x.date).getDate()),MONTHS[pd(x.date).getMonth()].slice(0,3)),
@@ -2225,12 +2226,14 @@ const payShare=()=>12/(PAY_N[(S.money.pay&&S.money.pay.freq)||'monthly']||12);
 /* Even savings for bills: every monthly bill, card minimum and no-due-date bill, spread evenly over every paycheck of the year. */
 function billsEven(B){
   const M=S.money, sh=payShare(), t=hasTithe(B), ym=today().slice(0,7), usual=M.pay?num(M.pay.amount):0;
-  const rows=[...M.bills.filter(b=>!(t&&b.kind==='tithe')).map(b=>({name:b.name,monthly:b.kind==='tithe'&&num(b.pct)>0?r2(usual*num(b.pct)/100/sh):r2(b.kind==='tithe'?num(b.amount):billAmount(b,ym)),nodue:!!b.nodue,due:b.due,b})),
-    ...M.cards.filter(c=>num(c.minPay)).map(c=>({name:c.name+' (minimum)',monthly:num(c.minPay),due:c.due,card:true,b:c}))].map(x=>Object.assign(x,{per:r2(x.monthly*sh)})).sort((a,b)=>b.monthly-a.monthly);
-  const monthly=r2(rows.reduce((s,x)=>s+x.monthly,0)); return {rows,monthly,per:r2(monthly*sh),sh,n:PAY_N[(M.pay&&M.pay.freq)||'monthly']||12};
+  const rows=[...M.bills.filter(b=>!(t&&isTitheBill(b))).map(b=>b.every?{name:b.name,every:true,perFix:perPay(b,usual),monthly:r2(perPay(b,usual)/sh),due:b.due,b}:({name:b.name,monthly:b.kind==='tithe'&&num(b.pct)>0?r2(usual*num(b.pct)/100/sh):r2(b.kind==='tithe'?num(b.amount):billAmount(b,ym)),nodue:!!b.nodue,due:b.due,b})),
+    ...M.cards.filter(c=>num(c.minPay)).map(c=>({name:c.name+' (minimum)',monthly:num(c.minPay),due:c.due,card:true,b:c}))].map(x=>Object.assign(x,{per:x.every?x.perFix:r2(x.monthly*sh)})).sort((a,b)=>((a.every?1:0)-(b.every?1:0))||b.monthly-a.monthly);
+  const mo=rows.filter(x=>!x.every), ev=rows.filter(x=>x.every); const monthly=r2(mo.reduce((s,x)=>s+x.monthly,0)), evPer=r2(ev.reduce((s,x)=>s+x.per,0));
+  return {rows,monthly,evPer,moPer:r2(monthly*sh),per:r2(monthly*sh+evPer),sh,n:PAY_N[(M.pay&&M.pay.freq)||'monthly']||12};
 }
+const isTitheBill=b=>b.kind==='tithe'||/tith/i.test(b.name||'');
 const hasTithe=B=>(B||S.money.pay.buckets||[]).some(b=>b.kind==='tithe');
-function billsDue(per,B){ const t=hasTithe(B); return billsInPeriod(per).filter(x=>x.card||!(t&&x.b.kind==='tithe')); }
+function billsDue(per,B){ const t=hasTithe(B); return billsInPeriod(per).filter(x=>x.card||!(t&&isTitheBill(x.b))); }
 /* Works out a paycheck: tithe/savings/set-asides by % or $, bills on Auto = bills due before the next payday, spending money = whatever is left. */
 function splitFor(per,amt,buckets){
   const B=buckets||S.money.pay.buckets||[]; const bills=billsDue(per,B); const billsT=r2(bills.reduce((s,x)=>s+x.amt,0));
@@ -2247,8 +2250,9 @@ function payMigrate(M){ const P=M.pay; if(!P||P.v2) return; P.v2=1; const B=P.bu
 function billsInPeriod(per){
   const M=S.money; const yms=[...new Set([per.start.slice(0,7),per.end.slice(0,7)])]; const out=[];
   const share=payShare();
-  M.bills.filter(b=>b.nodue).forEach(b=>out.push({b,ym:per.start.slice(0,7),date:per.start,amt:b.kind==='tithe'&&num(b.pct)>0?r2(periodAmount(per)*num(b.pct)/100):r2(num(b.amount)*share),card:false,nodue:true}));
-  yms.forEach(ym=>{ M.bills.forEach(b=>{ if(b.nodue) return; const d=dueIn(ym,b.due); if(d>=per.start&&d<=per.end) out.push({b,ym,date:d,amt:billAmount(b,ym),card:false}); });
+  M.bills.filter(b=>b.every).forEach(b=>out.push({b,ym:per.start.slice(0,7),date:per.start,amt:perPay(b,periodAmount(per)),card:false,nodue:true,every:true}));
+  M.bills.filter(b=>b.nodue&&!b.every).forEach(b=>out.push({b,ym:per.start.slice(0,7),date:per.start,amt:b.kind==='tithe'&&num(b.pct)>0?r2(periodAmount(per)*num(b.pct)/100):r2(num(b.amount)*share),card:false,nodue:true}));
+  yms.forEach(ym=>{ M.bills.forEach(b=>{ if(b.nodue||b.every) return; const d=dueIn(ym,b.due); if(d>=per.start&&d<=per.end) out.push({b,ym,date:d,amt:billAmount(b,ym),card:false}); });
     M.cards.forEach(c=>{ const d=dueIn(ym,c.due); if(d>=per.start&&d<=per.end&&num(c.minPay)) out.push({b:c,ym,date:d,amt:num(c.minPay),card:true}); }); });
   return out.sort((a,b)=>a.date.localeCompare(b.date));
 }
@@ -2312,7 +2316,7 @@ function payRowDesc(r,per,sp){
   const b=r.b, until=fmtD(per.next,{month:'short',day:'numeric'});
   if(b.kind==='tithe') return b.mode==='$'?'Fixed amount for giving':`${pctTxt(num(b.pct))} of this paycheck`;
   if(b.kind==='bills'&&!S.money.bills.length) return 'No bills added yet. Tap here to add rent, phone and others.';
-  if(b.kind==='bills'&&r.even) return `Same amount every paycheck to cover your ${fmtM(billsEven().monthly)} of monthly bills`;
+  if(b.kind==='bills'&&r.even) { const E=billsEven(); return `Same amount every paycheck: ${fmtM(E.moPer)} toward ${fmtM(E.monthly)} of monthly bills`+(E.evPer?` + ${fmtM(E.evPer)} of every-paycheck bills`:''); }
   if(b.kind==='bills') return r.auto?(sp.bills.length?`${sp.bills.length} bill${sp.bills.length===1?'':'s'} due before ${until}: ${sp.bills.slice(0,3).map(x=>x.b.name).join(', ')}${sp.bills.length>3?', …':''}`:`No bills due before ${until}`):'Set aside for bills';
   if(b.kind==='savings'){ const g=b.goal&&S.money.goals.find(x=>x.id===b.goal); return g?`Goes to your “${g.name}” goal`:'Put into savings'; }
   if(b.kind==='spending') return `What is left after everything above · about ${fmtM(r.amt/per.days)} a day`;
@@ -2418,15 +2422,16 @@ function billsPerPaycheck(){
   const often=(PAY_FREQ.find(f=>f[0]===M.pay.freq)||[,''])[1].toLowerCase();
   const use=()=>{ let b=bb; if(!b){ b={id:uid(),name:'Bills',kind:'bills',color:'gray'}; const i=(M.pay.buckets||[]).findIndex(x=>x.kind==='spending'); M.pay.buckets.splice(i<0?M.pay.buckets.length:i,0,b); } b.mode='even'; save('money'); toast('Your paycheck now puts this away for bills'); };
   return [h('div',{class:'pay-hero',style:'margin-bottom:18px'},h('div',{class:'pay-k'},'Put away from each paycheck'),h('div',{class:'pay-big num'},fmtM(E.per)),
-      h('div',{class:'small muted'},E.rows.length?`Your monthly bills add up to ${fmtM(E.monthly)}. You get paid ${often} (${E.n} paychecks a year), so putting away ${fmtM(E.per)} from every paycheck covers all of them over the year.`:'Add your monthly bills and this shows how much to put away from each paycheck.'),
+      h('div',{class:'small muted'},E.rows.length?(E.monthly?`Your monthly bills add up to ${fmtM(E.monthly)}. You get paid ${often} (${E.n} paychecks a year), so ${fmtM(E.moPer)} from each paycheck covers them over the year.`:'')+(E.evPer?` Plus ${fmtM(E.evPer)} for bills you pay every paycheck.`:''):'Add your monthly bills and this shows how much to put away from each paycheck.'),
       h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center'},
         using?h('span',{class:'small pos',style:'font-weight:600'},'✓ Your Paychecks page uses this amount for bills'):btn('Use this amount on my Paychecks page',use,'btn primary'),
         using?btn('Go back to bills due before payday',()=>{ bb.mode='auto'; save('money'); },'btn ghost sm'):null)),
     block('Each bill',btn('Add a bill',()=>editBill(null),'btn sm','plus'),E.rows.length?h('div',{class:'rows'},
       h('div',{class:'row small muted',style:'border-bottom:1px solid var(--line)'},h('span',{style:'flex:1'},'Bill'),h('span',{class:'num',style:'width:86px;text-align:right'},'A month'),h('span',{class:'num',style:'width:96px;text-align:right'},'Per paycheck')),
-      E.rows.map(x=>h('div',{class:'row bill'},h('button',{class:'title grow',style:'flex:1;min-width:0;text-align:left;display:flex;flex-direction:column;align-items:flex-start',onclick:()=>x.card?editCard(x.b):editBill(x.b)},h('span',{class:'bill-name',style:'display:block'},x.name),h('span',{class:'bill-sub muted',style:'display:block'},x.nodue?'No set due date':`Due the ${ord(num(x.due)||1)}`)),
+      E.rows.map(x=>h('div',{class:'row bill'},h('button',{class:'title grow',style:'flex:1;min-width:0;text-align:left;display:flex;flex-direction:column;align-items:flex-start',onclick:()=>x.card?editCard(x.b):editBill(x.b)},h('span',{class:'bill-name',style:'display:block'},x.name),h('span',{class:'bill-sub muted',style:'display:block'},x.every?'Every paycheck':x.nodue?'No set due date':`Due the ${ord(num(x.due)||1)}`)),
         h('span',{class:'num muted',style:'width:86px;text-align:right'},fmtM(x.monthly)),h('b',{class:'num',style:'width:96px;text-align:right'},fmtM(x.per)))),
-      h('div',{class:'row'},h('b',{style:'flex:1'},'Total'),h('span',{class:'num',style:'width:86px;text-align:right'},fmtM(E.monthly)),h('b',{class:'num',style:'width:96px;text-align:right'},fmtM(E.per)))):h('div',{class:'empty'},'No bills yet. Tap Add a bill.')),
+      h('div',{class:'row'},h('b',{style:'flex:1'},'Total'),h('span',{class:'num',style:'width:86px;text-align:right'},fmtM(E.rows.reduce((s,x)=>s+x.monthly,0))),h('b',{class:'num',style:'width:96px;text-align:right'},fmtM(E.per)))):h('div',{class:'empty'},'No bills yet. Tap Add a bill.')),
+    (()=>{ const sk=hasTithe()?M.bills.filter(isTitheBill):[]; return sk.length?h('p',{class:'small muted',style:'margin-top:12px'},`Not counted here: ${sk.map(b=>b.name).join(', ')}. Your tithe already comes off every paycheck through the Tithe line on the Paychecks page (${pctTxt(num((M.pay.buckets.find(b=>b.kind==='tithe')||{}).pct))} unless you changed it), so it isn't counted twice.`):null; })(),
     h('p',{class:'small faint',style:'margin-top:12px'},'Some months have 3 paydays. Putting away the same amount every time builds a small cushion in those months, so the bigger bills are always covered.')];
 }
 function billsPaycheck(){
@@ -2438,7 +2443,7 @@ function billsPaycheck(){
       h('div',{class:'bar',style:'margin:10px 0 6px'},h('i',{style:`width:${total?paid/total*100:0}%;background:var(--good)`})),
       h('div',{class:'small muted',style:'display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap'},h('span',null,`${nPaid} of ${items.length} paid`),h('span',{class:reserved>=total?'':'over'},reserved>=total?`Covered through ${fmtD(I.per.end,{month:'short',day:'numeric'})}`:`Short by ${fmtM(total-reserved)}`))),
     block('Due before your next payday',btn('Add a bill',()=>editBill(null),'btn sm','plus'),items.length?h('div',{class:'rows'},items.map(x=>{ const p=isPaid(x.ym,x.b.id);
-      return h('div',{class:'row bill'+(p?' done':'')},chk(p,()=>togglePaid(x.ym,x.b.id),(p?'Mark unpaid: ':'Mark paid: ')+x.b.name),h('button',{class:'title grow',style:'flex:1;min-width:0;text-align:left',onclick:()=>x.card?editCard(x.b):editBill(x.b)},h('span',{class:'bill-name'},x.b.name),h('span',{class:'bill-sub '+(!p&&!x.nodue&&x.date<today()?'over':'muted')},(p?'Paid':x.nodue?'No set due date · this paycheck’s share':'Due '+fmtD(x.date,{month:'short',day:'numeric'}))+(x.b.note?' · '+x.b.note:''))),h('span',{class:'num bill-amt'},fmtM(x.amt))); })):h('div',{class:'empty'},M.bills.length?'No bills due before your next paycheck.':'No bills yet. Tap Add a bill for rent, electric, phone, car payment and anything else you pay every month.'))];
+      return h('div',{class:'row bill'+(p?' done':'')},chk(p,()=>togglePaid(x.ym,x.b.id),(p?'Mark unpaid: ':'Mark paid: ')+x.b.name),h('button',{class:'title grow',style:'flex:1;min-width:0;text-align:left',onclick:()=>x.card?editCard(x.b):editBill(x.b)},h('span',{class:'bill-name'},x.b.name),h('span',{class:'bill-sub '+(!p&&!x.nodue&&x.date<today()?'over':'muted')},(p?'Paid':x.every?'Every paycheck':x.nodue?'No set due date · this paycheck’s share':'Due '+fmtD(x.date,{month:'short',day:'numeric'}))+(x.b.note?' · '+x.b.note:''))),h('span',{class:'num bill-amt'},fmtM(x.amt))); })):h('div',{class:'empty'},M.bills.length?'No bills due before your next paycheck.':'No bills yet. Tap Add a bill for rent, electric, phone, car payment and anything else you pay every month.'))];
 }
 function moneySubs(){
   const M=S.money; const subs=M.bills.filter(b=>b.kind==='subscription'); const mo=subs.reduce((s,b)=>s+num(b.amount),0);
