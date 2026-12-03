@@ -2099,11 +2099,12 @@ function moneyCards(){
       h('div',{class:'stat'},h('div',{class:'k'},'Minimum payments'),h('div',{class:'v'},fmtM(minp)),h('div',{class:'s'},'each month'))),
     block('Credit cards',btn('Credit card',()=>editCard(null),'btn sm','plus'),
       M.cards.length?h('div',{class:'acct-grid'},M.cards.map(c=>{ const u=num(c.limit)?num(c.balance)/num(c.limit)*100:0;
-        return h('button',{type:'button',class:'acct',onclick:()=>editCard(c)},
+        return h('div',{class:'acct',role:'button',tabindex:'0',style:'cursor:pointer',onclick:()=>editCard(c)},
           h('div',{class:'acct-top'},h('span',{class:'acct-name'},c.name),h('span',{class:'small muted'},`Due the ${ord(num(c.due)||1)}`)),
           h('div',{class:'acct-bal num'},fmtM(c.balance)),
           num(c.limit)?h('div',null,h('div',{class:'bar'+(u>30?' over':' good')},h('i',{style:`width:${Math.min(100,u)}%`})),h('div',{class:'small muted',style:'margin-top:4px'},`${Math.round(u)}% of ${fmtM(c.limit)} limit`)):null,
-          h('div',{class:'small faint'},[num(c.minPay)?`Min ${fmtM(c.minPay)}`:'',num(c.apr)?`${c.apr}% APR`:''].filter(Boolean).join(' · ')||' ')); })):h('div',{class:'empty'},'Add your credit cards to track balances, limits and due dates. Their minimum payments also show in Bills.'),
+          h('div',{class:'small faint'},[num(c.minPay)?`Min ${fmtM(c.minPay)}`:'',num(c.apr)?`${c.apr}% APR`:'',cardPaidIn(c,today().slice(0,7))?`Paid ${fmtM(cardPaidIn(c,today().slice(0,7)))} this month`:''].filter(Boolean).join(' · ')||' '),
+          h('div',{onclick:e=>e.stopPropagation()},btn('Payment',()=>cardPay(c),'btn sm','plus'),cardPayList(c,3))); })):h('div',{class:'empty'},'Add your credit cards to track balances, limits and due dates. Log each payment with + Payment.'),
       M.cards.length?h('p',{class:'small faint',style:'margin:4px 0 0'},'Tip: keeping each card under 30% of its limit is better for your credit score.'):null)];
 }
 /* Biweekly savings tracker: a payday-by-payday plan on a savings goal (g.plan = {start, every, per, base}) */
@@ -2441,17 +2442,26 @@ function moneyPaydayOld(){
     payStatements(per.slot)];
 }
 /* Paychecks, manual: you type the paycheck and how much goes to each category. Nothing is split automatically. */
+function cardPay(c){
+  openForm({title:`Payment to ${c.name}`,data:{amt:'',date:today()},saveLabel:'Save payment',
+    fields:[{key:'amt',label:'Amount you paid',type:'number',required:true,ph:'0.00'},{key:'date',label:'Date',type:'date'}],
+    onSave:o=>{ const a=r2(Math.abs(num(o.amt))); if(!a) return; c.payments=c.payments||[]; c.payments.unshift({id:uid(),date:o.date||today(),amt:a}); c.balance=r2(Math.max(0,num(c.balance)-a)); save('money'); toast(`Payment saved. ${c.name} balance is now ${fmtM(c.balance)}`); }});
+}
+const cardPaidIn=(c,ym)=>r2((c.payments||[]).filter(p=>(p.date||'').startsWith(ym)).reduce((s,p)=>s+num(p.amt),0));
+function cardPayList(c,n){ const P=(c.payments||[]).slice(0,n||5); if(!P.length) return null;
+  return h('div',{class:'rows',style:'margin-top:6px'},P.map(p=>h('div',{class:'row small'},h('span',{class:'muted',style:'flex:1'},fmtD(p.date,{month:'short',day:'numeric',year:'numeric'})),h('span',{class:'num pos'},'−'+fmtM(p.amt)),
+    h('button',{type:'button',class:'icon-btn','aria-label':'Remove payment',onclick:e=>{ e.stopPropagation(); c.payments=c.payments.filter(x=>x!==p); c.balance=r2(num(c.balance)+num(p.amt)); save('money'); render(true); }},ic('x'))))); }
 /* Credit cards: not bills. Just a reminder of the minimum payment and when it's due, with a Paid tick for each month. */
 function cardReminders(compact){
   const M=moneyEnsure(); const t=today(); const ym=t.slice(0,7); const nym=ymd(new Date(pd(t).getFullYear(),pd(t).getMonth()+1,1)).slice(0,7);
-  const items=M.cards.filter(c=>num(c.minPay)||c.due).map(c=>{ let m=ym, d=dueIn(ym,c.due); if(d<t&&isPaid(ym,c.id)){ m=nym; d=dueIn(nym,c.due); } return {c,ym:m,date:d,paid:isPaid(m,c.id)}; }).sort((a,b)=>a.date.localeCompare(b.date));
+  const items=M.cards.filter(c=>num(c.minPay)||c.due).map(c=>{ let m=ym, d=dueIn(ym,c.due); if(d<t&&(isPaid(ym,c.id)||(num(c.minPay)>0&&cardPaidIn(c,ym)>=num(c.minPay)))){ m=nym; d=dueIn(nym,c.due); } return {c,ym:m,date:d,paidAmt:cardPaidIn(c,m),paid:isPaid(m,c.id)||(num(c.minPay)>0&&cardPaidIn(c,m)>=num(c.minPay))}; }).sort((a,b)=>a.date.localeCompare(b.date));
   if(compact&&!items.length) return null;
-  const list=items.map(x=>{ const days=dnum(pd(x.date))-dnum(pd(t)); const when=x.paid?'Paid':days<0?`Was due ${fmtD(x.date,{month:'short',day:'numeric'})}`:days===0?'Due today':days===1?'Due tomorrow':`Due ${fmtD(x.date,{weekday:'short',month:'short',day:'numeric'})} · in ${days} days`;
-    return h('div',{class:'row bill'+(x.paid?' done':'')},chk(x.paid,()=>togglePaid(x.ym,x.c.id),(x.paid?'Mark unpaid: ':'Mark paid: ')+x.c.name),
-      h('button',{class:'title grow',style:'flex:1;min-width:0',onclick:()=>editCard(x.c)},h('span',{class:'bill-name'},x.c.name),h('span',{class:'bill-sub '+(!x.paid&&days<0?'over':'muted')},when)),
-      h('span',{class:'num bill-amt'},num(x.c.minPay)?'min '+fmtM(x.c.minPay):'')); });
+  const list=items.map(x=>{ const days=dnum(pd(x.date))-dnum(pd(t)); const when=(x.paidAmt?`Paid ${fmtM(x.paidAmt)}${num(x.c.minPay)?(x.paidAmt>=num(x.c.minPay)?' · minimum met ✓':` of ${fmtM(x.c.minPay)} min`):''}${x.paid?'':' · '}`:'')+(x.paid&&!x.paidAmt?'Paid':'')+(x.paid?'':days<0?`Was due ${fmtD(x.date,{month:'short',day:'numeric'})}`:days===0?'Due today':days===1?'Due tomorrow':`Due ${fmtD(x.date,{weekday:'short',month:'short',day:'numeric'})} · in ${days} days`);
+    return h('div',{class:'row bill'},chk(x.paid,()=>togglePaid(x.ym,x.c.id),(x.paid?'Mark unpaid: ':'Mark paid: ')+x.c.name),
+      h('button',{class:'title grow',style:'flex:1;min-width:0;white-space:normal',onclick:()=>editCard(x.c)},h('span',{class:'bill-name'},x.c.name),h('span',{class:'bill-sub '+(!x.paid&&days<0?'over':x.paid?'pos':'muted'),style:'white-space:normal'},when),h('span',{class:'bill-sub muted',style:'white-space:normal'},[num(x.c.minPay)?`Min ${fmtM(x.c.minPay)}`:'',`Balance ${fmtM(x.c.balance)}`].filter(Boolean).join(' · '))),
+      btn('Payment',()=>cardPay(x.c),'btn sm','plus')); });
   return h('div',{style:compact?'margin-bottom:20px':''},block('Credit card reminders',btn('Credit card',()=>editCard(null),'btn ghost sm','plus'),
-    h('div',{class:'small muted'},'Minimum payment and due date. Not counted as a bill. Tick it when you pay.'),
+    h('div',{class:'small muted'},'Not counted as a bill. Tap + Payment when you pay: it comes off the balance, and the box ticks itself once the minimum is paid.'),
     list.length?h('div',{class:'rows'},list):h('div',{class:'empty'},'Add a credit card with its minimum payment and due day to get a reminder here.')));
 }
 function payCats(){ const M=S.money; if(!Array.isArray(M.payCats)) M.payCats=[{id:'tithe',name:'Tithe',color:'purple'},{id:'bills',name:'Bills',color:'gray'},{id:'savings',name:'Savings',color:'green'},{id:'parents',name:'Parents',color:'pink'}]; return M.payCats; }
