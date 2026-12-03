@@ -1994,13 +1994,13 @@ function togglePaid(ym,id){ const M=S.money; const l=M.paid[ym]=M.paid[ym]||[]; 
 function acctOpts(){ return [['','None'],...S.money.accounts.map(a=>[a.id,a.name])]; }
 function editBill(b,defaults={}){
   const isNew=!b, M=moneyEnsure();
-  openForm({title:isNew?'Add a bill':'Edit bill',data:b?Object.assign({},b,{autopay:b.autopay?'yes':'no'}):Object.assign({kind:'bill',due:1,autopay:'no'},defaults),
+  openForm({title:isNew?'Add a bill':'Edit bill',data:b?Object.assign({},b,{autopay:b.autopay?'yes':'no',when:b.nodue?'none':'day'}):Object.assign({kind:'bill',due:1,autopay:'no',when:'day'},defaults),
     fields:[{key:'name',label:'Name',full:true,required:true,ph:'e.g. Rent, Electric, Phone, Car payment'},{key:'kind',label:'Type',type:'select',options:BILL_KINDS},
-      {key:'amount',label:'Amount',type:'number',ph:'0.00'},{key:'due',label:'Due day of the month',type:'number',ph:'1 to 31',hint:'Bills come back every month on this day.'},
-      {key:'pct',label:'Or % of income (tithe)',type:'number',ph:'e.g. 10',hint:'Works out the amount from the income you log each month'},
+      {key:'amount',label:'Amount',type:'number',ph:'0.00'},{key:'when',label:'Due date',type:'select',options:[['day','Due on a set day each month'],['none','No set due date']],hint:'No set due date: a share is set aside from every paycheck instead.'},{key:'due',label:'Due day of the month',type:'number',ph:'1 to 31',hint:'Only used when it has a set day.'},
+      {key:'pct',label:'Or % of each paycheck (tithe)',type:'number',ph:'e.g. 10',hint:'Tip: the Tithe line on the Paychecks page already does this.'},
       {key:'account',label:'Paid from / saved to',type:'select',options:acctOpts()},{key:'autopay',label:'Autopay',type:'select',options:[['no','No'],['yes','Yes']]},
       {key:'note',label:'Note',full:true}],
-    onSave:o=>{ o.amount=Math.abs(num(o.amount)); o.due=Math.min(31,Math.max(1,Math.round(num(o.due))||1)); o.pct=Math.abs(num(o.pct))||''; o.autopay=o.autopay==='yes';
+    onSave:o=>{ o.amount=Math.abs(num(o.amount)); o.due=Math.min(31,Math.max(1,Math.round(num(o.due))||1)); o.pct=Math.abs(num(o.pct))||''; o.autopay=o.autopay==='yes'; o.nodue=o.when==='none'; delete o.when;
       if(isNew){ const first=!M.bills.length; M.bills.push(Object.assign({id:uid()},o)); if(first&&M.pay) (M.pay.buckets||[]).forEach(x=>{ if(x.kind==='bills'&&x.mode!=='$') x.mode='auto'; }); toast('Bill added'); } else Object.assign(b,o); save('money'); },
     onDelete:isNew?null:()=>{ M.bills=M.bills.filter(x=>x!==b); save('money'); }});
 }
@@ -2038,14 +2038,14 @@ function addToGoal(g){
 const goalSaved=g=>{ const a=g.account&&S.money.accounts.find(x=>x.id===g.account); return a?num(a.balance):num(g.saved); };
 function moneyBills(ym){
   const M=S.money, t=today(), cur=ym===t.slice(0,7);
-  const items=[...M.bills.map(b=>({b,card:false,date:dueIn(ym,b.due),amt:billAmount(b,ym)})),...M.cards.map(c=>({b:c,card:true,date:dueIn(ym,c.due),amt:num(c.minPay)}))].sort((x,y)=>x.date.localeCompare(y.date));
+  const items=[...M.bills.map(b=>({b,card:false,nodue:!!b.nodue,date:b.nodue?ym+'-01':dueIn(ym,b.due),amt:billAmount(b,ym)})),...M.cards.map(c=>({b:c,card:true,date:dueIn(ym,c.due),amt:num(c.minPay)}))].sort((x,y)=>(x.nodue-y.nodue)||x.date.localeCompare(y.date));
   const total=items.reduce((s,x)=>s+x.amt,0), paid=items.filter(x=>isPaid(ym,x.b.id)).reduce((s,x)=>s+x.amt,0);
   const tith=M.bills.filter(b=>b.kind==='tithe').reduce((s,b)=>s+billAmount(b,ym),0), sav=M.bills.filter(b=>b.kind==='savings').reduce((s,b)=>s+billAmount(b,ym),0);
-  const row=x=>{ const p=isPaid(ym,x.b.id), late=!p&&x.date<t, days=Math.round((pd(x.date)-pd(t))/864e5);
-    const when=p?'Paid':late?'Overdue':cur&&days===0?'Due today':cur&&days>0&&days<=7?`Due in ${days} day${days>1?'s':''}`:`Due the ${ord(pd(x.date).getDate())}`;
+  const row=x=>{ const p=isPaid(ym,x.b.id), late=!p&&!x.nodue&&x.date<t, days=Math.round((pd(x.date)-pd(t))/864e5);
+    const when=p?'Paid':x.nodue?'No set due date':late?'Overdue':cur&&days===0?'Due today':cur&&days>0&&days<=7?`Due in ${days} day${days>1?'s':''}`:`Due the ${ord(pd(x.date).getDate())}`;
     const kind=x.card?'card':x.b.kind||'bill';
     return h('div',{class:'row bill'+(p?' done':'')}, chk(p,()=>togglePaid(ym,x.b.id),(p?'Mark unpaid: ':'Mark paid: ')+x.b.name),
-      h('span',{class:'bill-day num'},h('b',null,pd(x.date).getDate()),MONTHS[pd(x.date).getMonth()].slice(0,3)),
+      x.nodue?h('span',{class:'bill-day num'},h('b',null,'–'),'any'):h('span',{class:'bill-day num'},h('b',null,pd(x.date).getDate()),MONTHS[pd(x.date).getMonth()].slice(0,3)),
       h('button',{class:'title grow',style:'flex:1;min-width:0',onclick:()=>x.card?editCard(x.b):editBill(x.b)},h('span',{class:'bill-name'},x.b.name),
         h('span',{class:'bill-sub '+(late?'over':'muted')},when+(x.b.autopay?' · Autopay':'')+(kind==='tithe'&&num(x.b.pct)?` · ${x.b.pct}% of income`:'')+(x.card?' · minimum':''))),
       tag(x.card?'Credit card':(BILL_KINDS.find(k=>k[0]===kind)||[,'Bill'])[1],BILL_COLOR[kind]),
@@ -2236,7 +2236,9 @@ function payMigrate(M){ const P=M.pay; if(!P||P.v2) return; P.v2=1; const B=P.bu
 }
 function billsInPeriod(per){
   const M=S.money; const yms=[...new Set([per.start.slice(0,7),per.end.slice(0,7)])]; const out=[];
-  yms.forEach(ym=>{ M.bills.forEach(b=>{ const d=dueIn(ym,b.due); if(d>=per.start&&d<=per.end) out.push({b,ym,date:d,amt:billAmount(b,ym),card:false}); });
+  const share={weekly:12/52,biweekly:12/26,semimonthly:1/2,monthly:1}[(M.pay&&M.pay.freq)||'monthly']||1;
+  M.bills.filter(b=>b.nodue).forEach(b=>out.push({b,ym:per.start.slice(0,7),date:per.start,amt:b.kind==='tithe'&&num(b.pct)>0?r2(periodAmount(per)*num(b.pct)/100):r2(num(b.amount)*share),card:false,nodue:true}));
+  yms.forEach(ym=>{ M.bills.forEach(b=>{ if(b.nodue) return; const d=dueIn(ym,b.due); if(d>=per.start&&d<=per.end) out.push({b,ym,date:d,amt:billAmount(b,ym),card:false}); });
     M.cards.forEach(c=>{ const d=dueIn(ym,c.due); if(d>=per.start&&d<=per.end&&num(c.minPay)) out.push({b:c,ym,date:d,amt:num(c.minPay),card:true}); }); });
   return out.sort((a,b)=>a.date.localeCompare(b.date));
 }
@@ -2408,7 +2410,7 @@ function billsPaycheck(){
       h('div',{class:'bar',style:'margin:10px 0 6px'},h('i',{style:`width:${total?paid/total*100:0}%;background:var(--good)`})),
       h('div',{class:'small muted',style:'display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap'},h('span',null,`${nPaid} of ${items.length} paid`),h('span',{class:reserved>=total?'':'over'},reserved>=total?`Covered through ${fmtD(I.per.end,{month:'short',day:'numeric'})}`:`Short by ${fmtM(total-reserved)}`))),
     block('Due before your next payday',btn('Add a bill',()=>editBill(null),'btn sm','plus'),items.length?h('div',{class:'rows'},items.map(x=>{ const p=isPaid(x.ym,x.b.id);
-      return h('div',{class:'row bill'+(p?' done':'')},chk(p,()=>togglePaid(x.ym,x.b.id),(p?'Mark unpaid: ':'Mark paid: ')+x.b.name),h('button',{class:'title grow',style:'flex:1;min-width:0;text-align:left',onclick:()=>x.card?editCard(x.b):editBill(x.b)},h('span',{class:'bill-name'},x.b.name),h('span',{class:'bill-sub '+(!p&&x.date<today()?'over':'muted')},(p?'Paid':'Due '+fmtD(x.date,{month:'short',day:'numeric'}))+(x.b.note?' · '+x.b.note:''))),h('span',{class:'num bill-amt'},fmtM(x.amt))); })):h('div',{class:'empty'},M.bills.length?'No bills due before your next paycheck.':'No bills yet. Tap Add a bill for rent, electric, phone, car payment and anything else you pay every month.'))];
+      return h('div',{class:'row bill'+(p?' done':'')},chk(p,()=>togglePaid(x.ym,x.b.id),(p?'Mark unpaid: ':'Mark paid: ')+x.b.name),h('button',{class:'title grow',style:'flex:1;min-width:0;text-align:left',onclick:()=>x.card?editCard(x.b):editBill(x.b)},h('span',{class:'bill-name'},x.b.name),h('span',{class:'bill-sub '+(!p&&!x.nodue&&x.date<today()?'over':'muted')},(p?'Paid':x.nodue?'No set due date · this paycheck’s share':'Due '+fmtD(x.date,{month:'short',day:'numeric'}))+(x.b.note?' · '+x.b.note:''))),h('span',{class:'num bill-amt'},fmtM(x.amt))); })):h('div',{class:'empty'},M.bills.length?'No bills due before your next paycheck.':'No bills yet. Tap Add a bill for rent, electric, phone, car payment and anything else you pay every month.'))];
 }
 function moneySubs(){
   const M=S.money; const subs=M.bills.filter(b=>b.kind==='subscription'); const mo=subs.reduce((s,b)=>s+num(b.amount),0);
