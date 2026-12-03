@@ -498,6 +498,12 @@ button.stat.tile:hover{background:var(--hover)}
 .gr-add .input{flex:1 1 220px}
 .gr-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .gr-h .linkish{color:var(--muted);text-decoration:underline}
+.tb-row .gr-n{text-align:left;padding:0;font:inherit}
+.tb-row.done .gr-n{color:var(--faint);text-decoration:line-through}
+.tb-row .tag{flex:none}
+.tb-est{margin:-2px 0 10px}
+.more-l{color:var(--muted);text-decoration:underline;margin-top:2px}
+.shop-one{max-width:720px}
 .modal.bp{max-width:640px}
 .bp-us{display:flex;align-items:center;gap:6px;margin-top:-4px}
 .bp-brands{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
@@ -940,6 +946,8 @@ function h(tag,attrs,...kids){
   return el;
 }
 const ICONS={
+  cart:'<path d="M2.5 4h2.6l2.3 10.6h10.8L20.6 7.2H6.2"/><circle cx="9.5" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
+  basket:'<path d="M3 9.5h18l-1.8 9a2 2 0 0 1-2 1.6H6.8a2 2 0 0 1-2-1.6z"/><path d="M8 9.5l3-5.5M16 9.5l-3-5.5M9 13.5v3M15 13.5v3"/>',
   more:'<circle cx="5.5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>',
   today:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -1005,7 +1013,7 @@ function stars(val,onset,ro){ return h('span',{class:'stars'+(ro?' ro':''),'aria
 const DOCS={
   calendar:()=>({events:[]}), tasks:()=>({items:[]}), week:()=>({plans:{}}), goals:()=>({items:[]}),
   money:()=>({tx:[],budgets:{}}), habits:()=>({list:[],log:{},journal:{}}), workouts:()=>({sessions:[],routines:[]}),
-  food:()=>({goal:2000,entries:[]}), cycle:()=>({days:{},avgCycle:28,avgPeriod:5}), recipes:()=>({items:[]}), movies:()=>({items:[]}), prefs:()=>({weekStart:0,mode:'system',tpl:'classic',bg:'paper',titleFont:'fraunces',bodyFont:'dmsans',bgColor:'#cfe3d4'})
+  food:()=>({goal:2000,entries:[]}), cycle:()=>({days:{},avgCycle:28,avgPeriod:5}), recipes:()=>({items:[]}), shopping:()=>({items:[]}), movies:()=>({items:[]}), prefs:()=>({weekStart:0,mode:'system',tpl:'classic',bg:'paper',titleFont:'fraunces',bodyFont:'dmsans',bgColor:'#cfe3d4'})
 };
 let S={}; let META={example:false};
 function lsGet(k){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):null }catch(e){ return null } }
@@ -1330,7 +1338,7 @@ function exampleBanner(){
       btn('Start fresh',()=>{ const now=Date.now(); for(const d in DOCS){ if(d==='prefs') continue; S[d]=DOCS[d](); S[d]._u=now; persistLocal(d); queueDb(d);} META.example=false; saveMeta(); render(true); toast('Planner cleared'); },'btn primary')));
 }
 /* Section colours (t-* palette) */
-const SEC_COLOR={today:'orange',calendar:'blue',tasks:'purple',week:'brown',goals:'pink',finances:'green',habits:'yellow',workouts:'red',calories:'orange',cycle:'pink',recipes:'yellow',movies:'purple',appearance:'gray'};
+const SEC_COLOR={today:'orange',calendar:'blue',tasks:'purple',week:'brown',goals:'pink',finances:'green',habits:'yellow',workouts:'red',calories:'orange',cycle:'pink',shopping:'blue',recipes:'yellow',movies:'purple',appearance:'gray'};
 const secC=k=>'t-'+(SEC_COLOR[k]||'gray');
 function page(icon,title,sub,actions,...content){
   return h('div',{class:'page sec '+secC(route())}, h('header',{class:'ph'}, h('div',{class:'ph-icon'},ic(icon)), h('div',{class:'ph-row'}, h('h1',null,title), h('div',{class:'ph-actions'},actions||null)), sub&&h('p',{class:'ph-sub'},sub)), icon==='today'?exampleBanner():null, content);
@@ -1379,6 +1387,7 @@ function pageToday(){
     h('div',{class:'grid2'},
       block('Schedule',btn('Open calendar',()=>go('calendar'),'btn ghost sm'), evs.length?h('div',{class:'rows'},evs.map(e=>h('div',{class:'row t-'+evColor(e)},h('span',{class:'dot'}),h('span',{class:'time'},evTime(e)),h('button',{class:'title grow',style:'flex:1',onclick:()=>editEvent(e)},e.title)))):h('div',{class:'empty'},'Nothing scheduled today.')),
       block('Tasks due',btn('All tasks',()=>go('tasks'),'btn ghost sm'), due.length?h('div',{class:'rows'},due.map(x=>taskRow(x))):h('div',{class:'empty'},'You’re all caught up.')),
+      todayGrocery(), todayToBuy(),
       block('Habits',btn('Journal',()=>{V.jdate=t;go('habits')},'btn ghost sm'), S.habits.list.length?h('div',{class:'rows'},S.habits.list.map(hb=>{ const on=log.includes(hb.id);
         return h('div',{class:'row'+(on?' done':'')},chk(on,()=>toggleHabit(hb.id,t),hb.name),h('span',{class:'grow t-'+hb.color,style:'display:flex;gap:8px;align-items:center'},h('span',{class:'dot'}),hb.name),h('span',{class:'small faint num'},`${streak(hb.id)} day streak`)); })):h('div',{class:'empty'},'Add habits on the Habits page.')),
       block('This week’s focus',btn('Weekly plan',()=>go('week'),'btn ghost sm'), plan&&plan.focus&&plan.focus.length?h('div',{class:'rows'},plan.focus.map(f=>h('div',{class:'row'+(f.done?' done':'')},chk(f.done,()=>{f.done=!f.done;save('week')}),h('span',{class:'title grow'},f.t)))):h('div',{class:'empty'},'Set your top priorities on the Weekly plan page.'))
@@ -3196,13 +3205,98 @@ function groceryBlock(P,items,shop){
       return row(ing,b?{brand:b.brand,pname:b.name,size:b.size,img:b.img}:null,on,()=>{ if(on) delete P.got[k]; else P.got[k]=1; save('recipes'); },()=>brandPicker(groceryQuery(ing),b||null,nb=>{ if(nb) P.brands[k]=nb; else delete P.brands[k]; save('recipes'); }),null); })):null),
     total?null:h('div',{class:'empty'},'Add items above, or add recipes to your prep and their ingredients show up here. Tap Brand on any item to see product photos and pick the one you want.'));
 }
-function prepTab(){
+function groceryData(){
   const P=S.recipes.prep=S.recipes.prep&&typeof S.recipes.prep==='object'?S.recipes.prep:{items:[],got:{}}; P.items=P.items||[]; P.got=P.got||{};
+  P.extra=Array.isArray(P.extra)?P.extra:[]; P.brands=P.brands&&typeof P.brands==='object'?P.brands:{};
   const resolve=it=>it.ref.startsWith('idea:')?IDEAS.find(x=>'idea:'+x.id===it.ref):S.recipes.items.find(x=>x.id===it.ref);
   const items=P.items.map(it=>({it,r:resolve(it)})).filter(x=>x.r);
+  const shop=items.flatMap(({r})=>(r.ingredients||[]).map(ing=>({ing,from:r.title})));
+  return {P,items,shop};
+}
+/* Grocery items still to get: your own items first, then recipe ingredients */
+function groceryLeft(){
+  if(!S.recipes) return [];
+  const {P,shop}=groceryData();
+  return [...P.extra.filter(x=>!x.done).map(x=>({key:'x'+x.id,name:x.name,b:x.brand?{brand:x.brand,pname:x.pname,size:x.size,img:x.img}:null,tick:()=>{ x.done=true; }})),
+    ...shop.filter(s=>!P.got[s.from+'|'+s.ing]).map(s=>{ const k=s.from+'|'+s.ing, b=P.brands[k]; return {key:'r'+k,name:s.ing,from:s.from,b:b?{brand:b.brand,pname:b.name,size:b.size,img:b.img}:null,tick:()=>{ P.got[k]=1; }}; })];
+}
+/* Shopping lists: Grocery list (shared with Recipes > Meal prep) and To buy (everything else) */
+function shopDoc(){ const D=S.shopping=S.shopping&&typeof S.shopping==='object'?S.shopping:{items:[]}; D.items=Array.isArray(D.items)?D.items:[]; return D; }
+function toBuyLeft(){ return S.shopping?shopDoc().items.filter(x=>!x.done):[]; }
+const TB_PRI={High:'red',Medium:'yellow',Low:'gray'};
+function editToBuy(x,defaults={}){
+  const isNew=!x, D=shopDoc();
+  openForm({title:isNew?'Add something to buy':'Edit item', data:x||Object.assign({priority:''},defaults),
+    fields:[{key:'name',label:'Item',full:true,required:true,ph:'e.g. Phone charger, new sneakers, birthday gift'},
+      {key:'qty',label:'How many',ph:'1'},{key:'price',label:'About how much ($)',type:'number',ph:'0.00'},
+      {key:'store',label:'Where to buy',ph:'Target, Amazon, mall…'},{key:'priority',label:'Priority',type:'select',options:[['','None'],'High','Medium','Low']},
+      {key:'link',label:'Link',full:true,ph:'https://…'},{key:'notes',label:'Notes',type:'textarea',full:true,rows:2}],
+    onSave:o=>{ o.name=String(o.name||'').trim().slice(0,160); o.price=o.price===''||o.price==null?'':Math.max(0,num(o.price)); o.link=String(o.link||'').trim();
+      if(o.link&&!/^https?:\/\//i.test(o.link)) o.link='https://'+o.link;
+      if(isNew) D.items.push(Object.assign({id:uid(),done:false,added:today()},o)); else Object.assign(x,o); save('shopping'); },
+    onDelete:isNew?null:()=>{ D.items=D.items.filter(y=>y!==x); save('shopping'); }});
+}
+function toBuyMeta(x){
+  const bits=[];
+  if(x.qty&&String(x.qty).trim()!=='1') bits.push('× '+String(x.qty).trim());
+  if(x.price!==''&&x.price!=null&&num(x.price)>0) bits.push(fmtM(num(x.price)*(parseFloat(x.qty)>0?parseFloat(x.qty):1)));
+  if(x.store) bits.push(x.store);
+  return bits.join(' · ');
+}
+function toBuyRow(x,compact){
+  const D=shopDoc(), meta=toBuyMeta(x), safe=x.link&&/^https?:\/\//i.test(x.link)?x.link:null;
+  return h('div',{class:'gr-row tb-row'+(x.done?' done':'')},
+    chk(!!x.done,()=>{ x.done=!x.done; if(x.done) x.bought=today(); else delete x.bought; save('shopping'); },x.name),
+    h('div',{class:'gr-t'},h('button',{type:'button',class:'linkish gr-n',onclick:()=>editToBuy(x)},x.name),
+      meta||x.notes?h('span',{class:'gr-b'},[meta,compact?'':x.notes].filter(Boolean).join(' · ')):null),
+    x.priority&&TB_PRI[x.priority]?h('span',{class:'tag t-'+TB_PRI[x.priority]},x.priority):null,
+    safe&&!compact?h('a',{class:'btn ghost sm',href:safe,target:'_blank',rel:'noopener'},'Open link'):null,
+    compact?null:h('button',{type:'button',class:'icon-btn','aria-label':'Remove '+x.name,onclick:()=>{ D.items=D.items.filter(y=>y!==x); save('shopping'); }},ic('x')));
+}
+function quickAdd(id,ph,onAdd,extra){
+  const inp=h('input',{class:'input',id,placeholder:ph,enterkeyhint:'done',autocomplete:'off',onkeydown:e=>{ if(e.key==='Enter'){ e.preventDefault(); go1(); } }});
+  const go1=()=>{ const v=inp.value.trim().slice(0,160); if(!v){ inp.focus(); return; } onAdd(v); setTimeout(()=>{ const i=$('#'+id); if(i) i.focus(); },30); };
+  return h('div',{class:'ff-search gr-add'},inp,h('div',{style:'display:flex;gap:6px'},btn('Add',go1,'btn sm','plus'),extra||null));
+}
+function toBuyBlock(){
+  const D=shopDoc(); const left=D.items.filter(x=>!x.done), done=D.items.filter(x=>x.done);
+  const rank={High:0,Medium:1,Low:2}; left.sort((a,b)=>(rank[a.priority]??3)-(rank[b.priority]??3));
+  const est=left.reduce((s,x)=>s+(num(x.price)>0?num(x.price)*(parseFloat(x.qty)>0?parseFloat(x.qty):1):0),0);
+  return block('To buy',h('span',{class:'small muted'},D.items.length?`${done.length} of ${D.items.length} bought`:''),
+    quickAdd('tbadd','Add something to buy, e.g. phone charger',v=>{ D.items.push({id:uid(),name:v,done:false,added:today()}); save('shopping'); },btn('Add with details',()=>editToBuy(null),'btn sm')),
+    left.length?h('div',{class:'shop-g'},left.map(x=>toBuyRow(x))):null,
+    est>0?h('div',{class:'small muted tb-est'},`About ${fmtM(est)} for the items with a price.`):null,
+    done.length?h('div',{class:'shop-g'},h('div',{class:'small muted shop-h gr-h'},h('span',null,'Bought'),h('button',{type:'button',class:'linkish small',onclick:()=>{ D.items=D.items.filter(x=>!x.done); save('shopping'); }},`Clear ${done.length} bought`)),done.map(x=>toBuyRow(x))):null,
+    D.items.length?null:h('div',{class:'empty'},'Things you need that aren’t groceries: clothes, gifts, home stuff, refills. Tap an item to add a price, store or link.'));
+}
+function pageShopping(){
+  const tab=V.stab||'grocery';
+  const tabs=h('div',{class:'fin-tabs'},seg([['grocery','Grocery list'],['tobuy','To buy']],tab,v=>{V.stab=v;render(true)}));
+  if(tab==='tobuy') return page('cart','Shopping lists','Everything you need to pick up that isn’t food.',[btn('Add item',()=>editToBuy(null),'btn primary','plus')],tabs,h('div',{class:'shop-one'},toBuyBlock()));
+  const {P,items,shop}=groceryData();
+  return page('cart','Shopping lists','Your grocery list. Recipes you add to Meal prep put their ingredients here too.',[btn('Meal prep',()=>{V.rtab='prep';V.recipe=null;V.idea=null;go('recipes')},'btn','recipes')],tabs,h('div',{class:'shop-one'},groceryBlock(P,items,shop)));
+}
+/* Today widgets */
+function todayGrocery(){
+  const {P}=groceryData(); const left=groceryLeft(), MAX=6;
+  return block('Grocery list',btn('Open list',()=>{V.stab='grocery';go('shopping')},'btn ghost sm'),
+    quickAdd('tdgr','Add a grocery item',v=>{ P.extra.push({id:uid(),name:v,done:false}); save('recipes'); }),
+    left.length?h('div',{class:'shop-g'},left.slice(0,MAX).map(it=>h('div',{class:'gr-row'},chk(false,()=>{ it.tick(); save('recipes'); },it.name),groceryThumb(it.b,it.name),
+      h('div',{class:'gr-t'},h('span',{class:'gr-n'},it.name),it.b&&it.b.brand?h('span',{class:'gr-b'},brandLine({brand:it.b.brand,name:it.b.pname,size:it.b.size})):it.from?h('span',{class:'gr-b'},'For '+it.from):null)))):h('div',{class:'empty'},'Nothing on your grocery list.'),
+    left.length>MAX?h('button',{type:'button',class:'linkish small more-l',onclick:()=>{V.stab='grocery';go('shopping')}},`+ ${left.length-MAX} more`):null);
+}
+function todayToBuy(){
+  const D=shopDoc(); const left=toBuyLeft(), MAX=6; const rank={High:0,Medium:1,Low:2}; left.sort((a,b)=>(rank[a.priority]??3)-(rank[b.priority]??3));
+  return block('To buy',btn('Open list',()=>{V.stab='tobuy';go('shopping')},'btn ghost sm'),
+    quickAdd('tdtb','Add something to buy',v=>{ D.items.push({id:uid(),name:v,done:false,added:today()}); save('shopping'); }),
+    left.length?h('div',{class:'shop-g'},left.slice(0,MAX).map(x=>toBuyRow(x,true))):h('div',{class:'empty'},'Nothing to buy right now.'),
+    left.length>MAX?h('button',{type:'button',class:'linkish small more-l',onclick:()=>{V.stab='tobuy';go('shopping')}},`+ ${left.length-MAX} more`):null);
+}
+function prepTab(){
+  const {P,items}=groceryData();
   const options=[...S.recipes.items.map(r=>['r',r.id,r.title]),...IDEAS.filter(x=>!S.recipes.items.some(r=>r.fromIdea===x.id)).map(x=>['i','idea:'+x.id,x.title+' (idea)'])];
   const totals=items.reduce((a,{r})=>{ const n=num(r.servings)||1; a.meals+=n; a.kcal+=num(r.kcal)*n; a.p+=num(r.p)*n; return a; },{meals:0,kcal:0,p:0});
-  const shop=items.flatMap(({r})=>(r.ingredients||[]).map(ing=>({ing,from:r.title})));
+  const shop=groceryData().shop;
   const addSel=h('select',{class:'input',style:'flex:1;min-width:0','aria-label':'Recipe to prep'},h('option',{value:''},'Choose a recipe or idea…'),options.filter(o=>!P.items.some(i=>i.ref===o[1])).map(o=>h('option',{value:o[1]},o[2])));
   return [h('div',{class:'grid2'},
     block('This week’s prep',P.items.length?btn('Clear',()=>{ P.items=[]; P.got={}; save('recipes'); },'btn ghost sm'):null,
@@ -3352,7 +3446,7 @@ if(window.matchMedia){ try{ matchMedia('(prefers-color-scheme: dark)').addEventL
 const ROUTES={
   today:['Today','today',pageToday,'Plan'], calendar:['Calendar','calendar',pageCalendar,'Plan'], tasks:['Tasks','tasks',pageTasks,'Plan'], week:['Weekly plan','week',pageWeek,'Plan'], goals:['Yearly goals','goals',pageGoals,'Plan'],
   finances:['Finances','money',pageMoney,'Track'], habits:['Habits & journal','habits',pageHabits,'Track'], workouts:['Workouts','workouts',pageWorkouts,'Track'], calories:['Calories','calories',pageFood,'Track'], cycle:['Cycle','cycle',pageCycle,'Track'],
-  recipes:['Recipes','recipes',pageRecipes,'Collect'], movies:['Movies','movies',pageMovies,'Collect'],
+  shopping:['Shopping lists','cart',pageShopping,'Collect'], recipes:['Recipes','recipes',pageRecipes,'Collect'], movies:['Movies','movies',pageMovies,'Collect'],
   appearance:['Appearance','paint',pageAppearance,'Settings']
 };
 function route(){ const r=location.hash.slice(1); return ROUTES[r]?r:'today'; }
@@ -3360,6 +3454,7 @@ function go(r){ if(location.hash.slice(1)===r) render(true); else location.hash=
 function counts(r){ const t=today();
   if(r==='tasks'){ const n=S.tasks.items.filter(x=>!x.done&&x.due&&x.due<=t).length; return n||null; }
   if(r==='habits'){ const l=S.habits.list.length; if(!l) return null; const d=(S.habits.log[t]||[]).filter(id=>S.habits.list.some(x=>x.id===id)).length; return `${d}/${l}`; }
+  if(r==='shopping'){ const n=groceryLeft().length+toBuyLeft().length; return n||null; }
   return null; }
 function renderSide(){
   const side=$('#side'); const cur=route(); let grp='';
@@ -3392,7 +3487,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{ if(pendingRender&&!isE
 window.addEventListener('hashchange',()=>{ moreOpen=false; render(true); window.scrollTo(0,0); });
 /* Phone tab bar */
 const NAV_DEF=['today','calendar','tasks','finances'];
-const NAV_LABEL={finances:'Money',week:'Week',goals:'Goals',habits:'Habits',appearance:'Settings'};
+const NAV_LABEL={shopping:'Shopping',finances:'Money',week:'Week',goals:'Goals',habits:'Habits',appearance:'Settings'};
 let moreOpen=false;
 function navTabs(){ const want=Array.isArray(S.prefs&&S.prefs.navTabs)?S.prefs.navTabs:NAV_DEF; const out=[];
   for(const k of want.concat(NAV_DEF)){ if(ROUTES[k]&&!out.includes(k)) out.push(k); if(out.length===4) break; }
