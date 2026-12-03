@@ -525,6 +525,16 @@ button.stat.tile:hover{background:var(--hover)}
 .tip span{color:var(--muted)}
 .ai-ideas{margin-bottom:20px}
 /* Paycheck budgeting */
+.pay-cat{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.pay-cat-l{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pay-cat-name{border:0;background:transparent;font:inherit;font-weight:600;color:var(--fg);padding:2px 0;width:100%;min-width:0}
+.pay-cat-name:focus{outline:1px solid var(--line);border-radius:4px}
+.pay-dollar{display:flex;align-items:center;gap:4px;color:var(--muted);flex:none} .pay-in{width:104px;text-align:right}
+.linkish{border:0;background:none;color:var(--accent,#2563eb);font:inherit;font-weight:600;padding:0;cursor:pointer;text-decoration:underline}
+.pay-eq{background:var(--side);border-radius:10px;padding:12px 14px;margin-top:14px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.eq-row{display:flex;justify-content:space-between;gap:10px;align-items:center} .eq-row .pay-sq{display:inline-block;margin-right:8px;vertical-align:middle}
+.eq-total{border-top:1px solid var(--line);padding-top:8px;margin-top:2px;font-size:16px}
+.stmt-b .pay-hero{border:0;padding:0}
 .pay-left{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--side);border-radius:10px;padding:10px 12px;margin-top:12px}
 .pay-left .pay-big{font-size:26px}
 .pay-row{padding:9px 6px}
@@ -2239,8 +2249,8 @@ function billsEven(B){
   return {rows,monthly,evPer,moPer:r2(monthly*sh),per:r2(monthly*sh+evPer),sh,n:PAY_N[(M.pay&&M.pay.freq)||'monthly']||12};
 }
 const titheLine=()=>{ const P=S.money.pay; const tb=P&&(P.buckets||[]).find(b=>b.kind==='tithe'); if(!tb) return null; const per=r2(bucketAmt(tb,num(P.amount))); return {b:tb,per,monthly:r2(per/payShare())}; };
-const isTitheBill=b=>b.kind==='tithe'||/tith/i.test(b.name||'')||(S.money.mgoals||[]).some(g=>(g.name||'').trim().toLowerCase()===(b.name||'').trim().toLowerCase());
-const hasTithe=B=>(B||S.money.pay.buckets||[]).some(b=>b.kind==='tithe');
+const isTitheBill=b=>b.kind==='tithe'||/tith/i.test(b.name||'')||(S.money.payCats||[]).some(c=>!/bill/i.test(c.name)&&c.name.trim().toLowerCase()===(b.name||'').trim().toLowerCase())||(S.money.mgoals||[]).some(g=>(g.name||'').trim().toLowerCase()===(b.name||'').trim().toLowerCase());
+const hasTithe=B=>(B||(S.money.pay&&S.money.pay.buckets)||[]).some(b=>b.kind==='tithe');
 function billsDue(per,B){ const t=hasTithe(B); return billsInPeriod(per).filter(x=>x.card||!(t&&isTitheBill(x.b))); }
 /* Works out a paycheck: tithe/savings/set-asides by % or $, bills on Auto = bills due before the next payday, spending money = whatever is left. */
 /* Monthly goals (e.g. $1,000 a month to parents): you type what you put toward them on each paycheck. */
@@ -2341,7 +2351,7 @@ function editBuckets(){
   closeModal=close; document.addEventListener('keydown',onKey); document.body.append(ov); draw();
 }
 function goalDeposit(g,amt,note,date){ amt=Math.round(num(amt)*100)/100; if(!amt) return; g.deposits=g.deposits||[]; g.deposits.unshift({id:uid(),date:date||today(),amt,note}); if(g.account){ const a=S.money.accounts.find(x=>x.id===g.account); if(a){ a.balance=num(a.balance)+amt; a.updated=today(); } } else g.saved=num(g.saved)+amt; }
-function logPaycheck(){
+function logPaycheckOld(){
   const M=payEnsure(); const t=today();
   const tb=(M.pay.buckets||[]).find(b=>b.kind==='tithe'); const usual=num(M.pay.amount); 
   const data={amount:usual,date:t}; const fields=[{key:'amount',label:'Amount you got (after taxes)',type:'number',required:true},{key:'date',label:'Payday',type:'date',hint:'The day the money came in. Leave as today if you just got paid.'}];
@@ -2403,7 +2413,7 @@ function payStatements(cur){
         h('div',{class:'rows',style:'margin-top:8px'},ps.map(p=>h('div',{class:'row'},h('span',{class:'small muted',style:'flex:1'},`Paycheck added ${fmtD(p.date,{month:'short',day:'numeric'})}: ${fmtM(p.amount)}`),
           h('button',{type:'button',class:'btn ghost sm',onclick:()=>{ if(p.src==='pay'){ M.paychecks=M.paychecks.filter(x=>x!==p.ref); M.tx=M.tx.filter(x=>x.payId!==p.id); (M.mgoals||[]).forEach(g=>g.log=(g.log||[]).filter(x=>x.pay!==p.id)); } else M.tx=M.tx.filter(x=>x!==p.ref); save('money'); render(true); toast('Paycheck removed. Savings deposits stay; edit them in Savings goals.'); }},'Remove')))))); })));
 }
-function moneyPayday(){
+function moneyPaydayOld(){
   const M=payEnsure();
   if(!M.pay) return [h('div',{class:'wk-intro'},h('h3',null,'Plan every paycheck'),h('p',{class:'muted'},'Tell the app your usual paycheck and how often you get paid. It takes out your tithe, your bills and your savings, and shows what is left for you to spend until the next payday. Each paycheck you add is kept as a statement you can look back on.'),btn('Set up my paycheck',setupPay,'btn primary','plus'))];
   const I=payInfo(); const {per,amt}=I; const sp=splitFor(per,amt); const t=today();
@@ -2428,6 +2438,76 @@ function moneyPayday(){
         h('li',null,'When you get paid, tap Add paycheck and type the real amount. The page updates, and the paycheck is saved in Paycheck history so you can see where it went.'))),
     h('div',{style:'height:18px'}),
     payStatements(per.slot)];
+}
+/* Paychecks, manual: you type the paycheck and how much goes to each category. Nothing is split automatically. */
+function payCats(){ const M=S.money; if(!Array.isArray(M.payCats)) M.payCats=[{id:'tithe',name:'Tithe',color:'purple'},{id:'bills',name:'Bills',color:'gray'},{id:'savings',name:'Savings',color:'green'},{id:'parents',name:'Parents',color:'pink'}]; return M.payCats; }
+function pcAlloc(pc){
+  if(!Array.isArray(pc.alloc)){ const M=S.money;
+    pc.alloc=payCats().map(c=>{ let amt=''; if(/tith/i.test(c.name)&&num(pc.tithe)) amt=num(pc.tithe);
+      if(!amt){ const g=(M.mgoals||[]).find(g=>(g.name||'').toLowerCase()===c.name.toLowerCase()); if(g){ const v=r2((g.log||[]).filter(x=>x.pay===pc.id).reduce((s,x)=>s+num(x.amt),0)); if(v) amt=v; } }
+      return {id:c.id,name:c.name,color:c.color,amt}; }); }
+  return pc.alloc;
+}
+const allocSum=pc=>r2(pcAlloc(pc).reduce((s,a)=>s+num(a.amt),0));
+function curPaycheck(){ const P=[...(S.money.paychecks||[])].sort((a,b)=>a.date.localeCompare(b.date)); const lim=ymd(addD(pd(today()),4)); return P.filter(p=>p.date<=lim).pop()||P[0]||null; }
+function logPaycheck(){
+  const M=moneyEnsure(); if(!Array.isArray(M.paychecks)) M.paychecks=[]; const t=today();
+  openForm({title:'Add a paycheck',data:{amount:'',date:t},saveLabel:'Add paycheck',
+    fields:[{key:'amount',label:'Amount you got (after taxes)',type:'number',required:true,ph:'0.00'},{key:'date',label:'Payday',type:'date'}],
+    onSave:o=>{ const pc={id:uid(),date:o.date||t,amount:Math.abs(num(o.amount))}; pc.alloc=payCats().map(c=>({id:c.id,name:c.name,color:c.color,amt:''})); M.paychecks.push(pc); V.moneyTab='payday'; save('money'); toast('Paycheck added. Now type where it goes.'); }});
+}
+function editPaycheck(pc){
+  const M=S.money;
+  openForm({title:'Edit paycheck',data:{amount:pc.amount,date:pc.date},saveLabel:'Save',deleteLabel:'Delete paycheck',
+    fields:[{key:'amount',label:'Amount you got (after taxes)',type:'number',required:true},{key:'date',label:'Payday',type:'date'}],
+    onSave:o=>{ pc.amount=Math.abs(num(o.amount)); pc.date=o.date||pc.date; save('money'); },
+    onDelete:()=>{ M.paychecks=M.paychecks.filter(x=>x!==pc); M.tx=M.tx.filter(x=>x.payId!==pc.id); (M.mgoals||[]).forEach(g=>g.log=(g.log||[]).filter(x=>x.pay!==pc.id)); save('money'); }});
+}
+function addPayCat(pc){
+  openForm({title:'Add a category',data:{color:'blue'},saveLabel:'Add',
+    fields:[{key:'name',label:'Name',full:true,required:true,ph:'e.g. Parents, Car, Gifts'},{key:'amt',label:'Amount from this paycheck',type:'number',ph:'0.00'},
+      {key:'color',label:'Color',type:'select',options:['blue','pink','purple','green','orange','yellow','red','brown','gray'].map(c=>[c,c[0].toUpperCase()+c.slice(1)])}],
+    onSave:o=>{ const name=(o.name||'').trim(); if(!name) return; let c=payCats().find(x=>x.name.toLowerCase()===name.toLowerCase()); if(!c){ c={id:uid(),name,color:o.color||'blue'}; payCats().push(c); }
+      pcAlloc(pc).push({id:c.id,name:c.name,color:c.color,amt:o.amt===''||o.amt==null?'':Math.abs(num(o.amt))}); save('money'); }});
+}
+function payEditor(pc){
+  const M=S.money; const A=pcAlloc(pc); const ym=pc.date.slice(0,7);
+  const eq=h('div',{class:'pay-eq'});
+  const drawEq=()=>{ const left=r2(num(pc.amount)-allocSum(pc));
+    eq.replaceChildren(h('div',{class:'eq-row'},h('span',null,'Paycheck'),h('span',{class:'num'},fmtM(pc.amount))),
+      ...A.filter(a=>num(a.amt)).map(a=>h('div',{class:'eq-row t-'+(a.color||'gray')},h('span',null,h('span',{class:'pay-sq'}),a.name),h('span',{class:'num'},'− '+fmtM(a.amt)))),
+      h('div',{class:'eq-row eq-total'},h('b',null,'= Left to spend'),h('b',{class:'num '+(left<0?'over':'pos')},(left<0?'−':'')+fmtM(Math.abs(left))))); };
+  const rows=A.map((a,i)=>{
+    const inp=h('input',{class:'input num pay-in',type:'number',inputmode:'decimal',step:'any',min:'0',placeholder:'0.00',value:a.amt===''||a.amt==null?'':a.amt,'aria-label':'Amount for '+a.name,
+      oninput:e=>{ a.amt=e.target.value===''?'':Math.abs(num(e.target.value)); drawEq(); },onchange:()=>save('money')});
+    let sub=null;
+    if(/bill/i.test(a.name)){ const E=billsEven(); if(E.monthly) sub=h('span',{class:'small muted'},`Your monthly bills: ${fmtM(E.monthly)} · about ${fmtM(E.moPer)} a paycheck `,h('button',{type:'button',class:'linkish',onclick:()=>{ a.amt=E.moPer; inp.value=E.moPer; drawEq(); save('money'); }},'Use')); }
+    const mo=r2((M.paychecks||[]).filter(p=>p.date.slice(0,7)===ym).reduce((s,p)=>s+pcAlloc(p).filter(x=>x.id===a.id).reduce((t,x)=>t+num(x.amt),0),0));
+    const many=(M.paychecks||[]).filter(p=>p.date.slice(0,7)===ym).length>1;
+    if(!sub&&many&&mo) sub=h('span',{class:'small muted'},`${MONTHS[pd(pc.date).getMonth()]} so far: ${fmtM(mo)}`);
+    return h('div',{class:'pay-cat t-'+(a.color||'gray')},h('span',{class:'pay-sq'}),
+      h('div',{class:'pay-cat-l'},h('input',{class:'pay-cat-name',value:a.name,'aria-label':'Category name',onchange:e=>{ const v=e.target.value.trim(); if(!v) return; a.name=v; const c=payCats().find(c=>c.id===a.id); if(c) c.name=v; save('money'); render(true); }}),sub),
+      h('span',{class:'pay-dollar'},'$',inp),
+      h('button',{type:'button',class:'icon-btn','aria-label':'Remove '+a.name,onclick:()=>{ A.splice(i,1); M.payCats=payCats().filter(c=>c.id!==a.id); save('money'); render(true); }},ic('x'))); });
+  drawEq();
+  return h('div',{class:'pay-hero'},
+    h('div',{class:'pay-k'},`Paycheck · ${fmtD(pc.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}`),
+    h('div',{style:'display:flex;align-items:center;gap:10px;flex-wrap:wrap'},h('div',{class:'pay-big num'},fmtM(pc.amount)),btn('Edit',()=>editPaycheck(pc),'btn ghost sm','edit')),
+    h('div',{class:'block-h',style:'margin-top:12px'},h('h3',null,'Where it goes'),btn('Add category',()=>addPayCat(pc),'btn ghost sm','plus')),
+    h('div',{class:'small muted'},'Type how much goes to each one. Nothing is filled in for you.'),
+    h('div',null,rows.length?rows:h('div',{class:'empty'},'No categories yet. Tap Add category.')),
+    eq);
+}
+function moneyPayday(){
+  const M=moneyEnsure(); if(!Array.isArray(M.paychecks)) M.paychecks=[];
+  const pc=curPaycheck();
+  if(!pc) return [h('div',{class:'wk-intro'},h('h3',null,'Add your paycheck'),h('p',{class:'muted'},'Type the amount you got. Then type how much goes to each category, like Tithe, Bills, Savings and Parents. Whatever is left is your spending money.'),btn('Add paycheck',logPaycheck,'btn primary','plus'))];
+  const others=[...M.paychecks].filter(p=>p!==pc).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,24);
+  return [payEditor(pc),
+    others.length?h('div',{style:'height:24px'}):null,
+    others.length?block('Earlier paychecks',h('span',{class:'small faint'},'Tap one to see or change it'),h('div',{class:'stmts'},others.map(p=>{ const left=r2(num(p.amount)-allocSum(p));
+      return h('details',{class:'stmt'},h('summary',null,h('span',{class:'stmt-d'},fmtD(p.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})),h('span',{class:'small muted num'},`${fmtM(left)} left`),h('b',{class:'num pos'},'+'+fmtM(p.amount)),h('span',{class:'faint stmt-chev'},'›')),
+        h('div',{class:'stmt-b'},payEditor(p))); }))):null];
 }
 function weekBars(days,limit){
   const NS='http://www.w3.org/2000/svg'; const el=(n,a,...k)=>{ const e=document.createElementNS(NS,n); for(const x in a) e.setAttribute(x,a[x]); k.forEach(c=>e.append(c)); return e; };
@@ -2479,7 +2559,8 @@ function billsPerPaycheck(){
   const use=()=>{ let b=bb; if(!b){ b={id:uid(),name:'Bills',kind:'bills',color:'gray'}; const i=(M.pay.buckets||[]).findIndex(x=>x.kind==='spending'); M.pay.buckets.splice(i<0?M.pay.buckets.length:i,0,b); } b.mode='even'; save('money'); toast('Your paycheck now puts this away for bills'); };
   return [h('div',{class:'pay-hero',style:'margin-bottom:18px'},h('div',{class:'pay-k'},'Put away from each paycheck'),h('div',{class:'pay-big num'},fmtM(E.per)),
       h('div',{class:'small muted'},E.rows.length?(E.monthly?`Your monthly bills add up to ${fmtM(E.monthly)}. You get paid ${often} (${E.n} paychecks a year), so ${fmtM(E.moPer)} from each paycheck covers them over the year.`:'')+(E.evPer?` Plus ${fmtM(E.evPer)} for bills you pay every paycheck.`:''):'Add your monthly bills and this shows how much to put away from each paycheck.'),
-      h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center'},
+      h('div',{class:'small faint',style:'margin-top:8px'},'A guide only. On the Paychecks page you type what you actually put toward bills.'),
+      false&&h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center'},
         using?h('span',{class:'small pos',style:'font-weight:600'},'✓ Your Paychecks page uses this amount for bills'):btn('Use this amount on my Paychecks page',use,'btn primary'),
         using?btn('Go back to bills due before payday',()=>{ bb.mode='auto'; save('money'); },'btn ghost sm'):null)),
     block('Each bill',btn('Add a bill',()=>editBill(null),'btn sm','plus'),E.rows.length?h('div',{class:'rows'},
@@ -2527,10 +2608,10 @@ function pageMoney(){
   const shift=n=>{ const d=new Date(Y,M-1+n,1); V.money=ymd(d).slice(0,7); render(true); };
   const tabs=h('div',{class:'fin-tabs'},seg([['payday','Paychecks'],['bills','Bills'],['goals','Savings goals'],['accounts','Accounts'],['cards','Credit cards']],tab,v=>{V.moneyTab=v;render(true)}));
   const nav=h('div',{style:'margin-bottom:18px'},navrow(`${MONTHS[M-1]} ${Y}`,()=>shift(-1),()=>shift(1),()=>{V.money=today().slice(0,7);render(true)}));
-  const head=S.money.pay?[btn('Add paycheck',logPaycheck,'btn primary','plus')]:null;
-  const sub='Plan each paycheck: tithe, bills and savings come out first, and you see what is left to spend.';
-  if(tab==='payday') return page('money','Finances',sub,null,tabs,moneyPayday());
-  if(tab==='bills'){ const bt=V.billTab||(S.money.pay?'pay':'month'); const sub2=h('div',{class:'fin-tabs'},seg([...(S.money.pay?[['pay','This paycheck'],['even','Per paycheck']]:[]),['month','All bills by month'],['subs','Subscriptions']],bt,v=>{V.billTab=v;render(true)}));
+  const head=[btn('Add paycheck',logPaycheck,'btn primary','plus')];
+  const sub='Add each paycheck, type where the money goes, and see what is left to spend.';
+  if(tab==='payday') return page('money','Finances',sub,head,tabs,moneyPayday());
+  if(tab==='bills'){ const bt=(V.billTab&&V.billTab!=='pay')?V.billTab:(S.money.pay?'even':'month'); const sub2=h('div',{class:'fin-tabs'},seg([...(S.money.pay?[['even','Per paycheck']]:[]),['month','All bills by month'],['subs','Subscriptions']],bt,v=>{V.billTab=v;render(true)}));
     if(bt==='even'&&S.money.pay) return page('money','Finances',sub,head,tabs,sub2,billsPerPaycheck());
     if(bt==='pay'&&S.money.pay) return page('money','Finances',sub,head,tabs,sub2,billsPaycheck()); if(bt==='subs') return page('money','Finances',sub,head,tabs,sub2,moneySubs()); return page('money','Finances',sub,head,tabs,sub2,nav,moneyBills(m)); }
   if(tab==='accounts') return page('money','Finances',sub,head,tabs,moneyAccounts());
