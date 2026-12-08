@@ -656,6 +656,36 @@ button.stat.tile:hover{background:var(--hover)}
 .wk-intro{border:1px dashed var(--line);border-radius:12px;padding:22px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-bottom:24px}
 .wk-intro h3{margin:0;font-size:17px} .wk-intro p{margin:0;max-width:520px}
 .wk-today{align-items:center}
+.gym-in{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card);margin-bottom:16px;flex-wrap:wrap}
+.gym-in .gym-txt{flex:1;min-width:0}
+.gym-in .gym-txt b{display:block;font-size:15px}
+.gym-btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-weight:600;font-size:14px;background:var(--bg);color:var(--fg)}
+.gym-btn .chk{pointer-events:none;border-radius:50%;width:20px;height:20px}
+.gym-btn.on{background:color-mix(in srgb,var(--good) 12%,var(--bg));border-color:var(--good);color:var(--good)}
+.gym-btn.on .chk{background:var(--good);border-color:var(--good)}
+.wk-rc-ex>div.wk-exck{justify-content:flex-start;align-items:center}
+.wk-exck .chk{width:17px;height:17px}
+.wk-exck span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wk-exck.on span:first-of-type{color:var(--muted);text-decoration:line-through}
+.wk-done{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:7px;padding:4px 10px;font-size:13px;font-weight:600;background:var(--bg);color:var(--fg)}
+.wk-done .chk{pointer-events:none;width:17px;height:17px}
+.wk-done.on{border-color:var(--good);color:var(--good)}
+.wk-done.on .chk{background:var(--good);border-color:var(--good)}
+.wk-rc-fa{display:flex;gap:6px;align-items:center}
+.gym-cal{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card)}
+.gym-cal-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.gym-cal-h b{font-size:15px}
+.gym-cal-h .btn{font-size:20px;line-height:1;padding:4px 12px}
+.gym-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.gym-grid .dow{font-size:11px;color:var(--faint);text-align:center;padding-bottom:2px}
+.gym-d{aspect-ratio:1;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;padding:0;position:relative}
+.gym-d.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.gym-d.went{background:var(--good);border-color:var(--good);color:#fff;font-weight:600}
+.gym-d.future{opacity:.4}
+.gym-d .wd{width:5px;height:5px;border-radius:50%;background:var(--tf,var(--accent))}
+.gym-d.went .wd{background:#fff}
+.gym-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted);align-items:center}
+.gym-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .wk-back{border:0;background:none;color:var(--muted);padding:4px 0;margin-bottom:10px;font:inherit;font-size:13.5px;cursor:pointer}
 .wk-back:hover{color:var(--fg)}
 .wk-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;border-left:5px solid var(--tf);padding:4px 0 4px 14px;margin-bottom:22px}
@@ -2912,7 +2942,7 @@ function wkLog(){
     const ses={id:uid(),title:r.name,type:r.type||'Strength',date:dr.date||t,routineId:r.id,exercises,minutes:num(dr.minutes)||'',notes:dr.notes||''};
     let met=0,beat=0,missed=0,up=0,down=0,same=0,total=0;
     exs.forEach((e,i)=>{ const lt=lastTime(e.name,null,ses.id); exSets(e).forEach((g,j)=>{ const a=dr.sets[key(i,j)]||{}; const v=setVsGoal(a,g); if(v){ total++; if(v==='beat'){beat++;met++;} else if(v==='met') met++; else missed++; } const l=setVsLast(a,lt&&lt.sets[j]); if(l==='up')up++; else if(l==='down')down++; else if(l==='same')same++; }); });
-    W.sessions.push(ses); delete D[r.id]; V.wkResult={rid:r.id,sid:ses.id,met,beat,missed,total,up,down,same}; save('workouts'); toast('Workout saved');
+    W.sessions.push(ses); setGym(ses.date,true); delete D[r.id]; V.wkResult={rid:r.id,sid:ses.id,met,beat,missed,total,up,down,same}; save('workouts'); toast('Workout saved');
   };
   const setNext=mode=>{ const ses=W.sessions.find(s=>s.id===res.sid); if(!ses) return;
     exs.forEach(e=>{ const done=ses.exercises.find(x=>exKey(x.name)===exKey(e.name)); if(!done) return; const goals=exSets(e);
@@ -2989,10 +3019,12 @@ function wkRoutines(){
     return h('div',{class:'wk-rc t-'+(r.color||'blue'),role:'button',tabindex:'0',onclick:ev=>{ if(ev.target.closest('button')) return; V.wkOpen=r.id; render(true); },onkeydown:ev=>{ if(ev.key==='Enter'){ V.wkOpen=r.id; render(true); } }},
       h('div',{class:'wk-rc-h'},h('b',null,r.name),(r.days||[]).includes(dow)?h('span',{class:'tag t-'+(r.color||'blue')},'Today'):null),
       h('div',{class:'small muted'},daysText(r)),
-      h('div',{class:'wk-rc-ex'},(r.exercises||[]).slice(0,4).map(e=>h('div',null,h('span',null,e.name),h('span',{class:'faint num'},`${exSets(e).length} sets`))),(r.exercises||[]).length>4?h('div',{class:'faint'},`+${r.exercises.length-4} more`):null,!(r.exercises||[]).length?h('div',{class:'faint'},'No exercises yet'):null),
+      h('div',{class:'wk-rc-ex'},(r.exercises||[]).map(e=>{ const on=doneToday(r.id)||checkedEx(r.id,t).includes(exKey(e.name)); return h('div',{class:'wk-exck'+(on?' on':'')},chk(on,()=>{ if(doneToday(r.id)&&on){ toggleRoutineDone(r,t); return; } toggleExCheck(r,e,t); },(on?'Uncheck ':'Check off ')+e.name),h('span',null,e.name),h('span',{class:'faint num'},`${exSets(e).length} sets`)); }),!(r.exercises||[]).length?h('div',{class:'faint'},'No exercises yet'):null),
       h('div',{class:'wk-rc-f'},h('span',{class:'small faint'},last?`Last: ${agoText(last.date)}${sc.n?` · ${sc.m}/${sc.n} met`:''}`:'Not done yet'),
-        doneToday(r.id)?h('span',{class:'small',style:'color:var(--good);font-weight:600'},'Done today ✓'):btn('Start',()=>startLog(r),'btn primary sm','play'))); };
+        h('div',{class:'wk-rc-fa'},h('button',{type:'button',class:'wk-done'+(doneToday(r.id)?' on':''),role:'checkbox','aria-checked':doneToday(r.id)?'true':'false',onclick:()=>toggleRoutineDone(r,t)},h('span',{class:'chk'+(doneToday(r.id)?' on':'')}),doneToday(r.id)?'Done today':'Done'),
+          doneToday(r.id)?null:btn('Start',()=>startLog(r),'btn primary sm','play')))); };
   return [
+    gymCheckIn(),
     todays.length&&todays.some(r=>!doneToday(r.id))?h('div',{class:'callout wk-today'},h('p',null,h('b',null,'Today: '),todays.map(r=>r.name).join(', ')),
       h('div',{class:'acts'},todays.filter(r=>!doneToday(r.id)).map(r=>btn(`Start ${r.name}`,()=>startLog(r),'btn primary sm','play')))):null,
     W.routines.length?h('div',{class:'wk-rgrid'},W.routines.map(card),h('button',{type:'button',class:'wk-rc wk-new',onclick:()=>editRoutine(null)},ic('plus'),'New routine')):
@@ -3228,10 +3260,65 @@ function wkLibrary(){
     only&&tryOnline.length?block('Saved from online',null,h('div',{class:'ex-grid'},tryOnline.map(t=>h('button',{type:'button',class:'ex-card',onclick:()=>exModal({fdb:t.fdb})},h('div',{class:'ex-fig ex-ph'},fdbImg(t.fdb,0)?h('img',{src:fdbImg(t.fdb,0),alt:'',loading:'lazy'}):null),h('div',{class:'ex-cb'},h('b',null,t.name)),h('span',{class:'ex-star'},'★'))))):null,
     online];
 }
+
+/* Gym attendance + workout check-offs (data in S.workouts.gym {date:1} and S.workouts.checks {date:{routineId:[exKey]}}) */
+function gymMap(){ const W=wkEnsure(); if(!W.gym||typeof W.gym!=='object'||Array.isArray(W.gym)) W.gym={}; return W.gym; }
+function wkChecks(){ const W=wkEnsure(); if(!W.checks||typeof W.checks!=='object'||Array.isArray(W.checks)) W.checks={}; return W.checks; }
+const wentGym=ds=>!!gymMap()[ds];
+function setGym(ds,on){ const G=gymMap(); if(on) G[ds]=1; else delete G[ds]; }
+function toggleGym(ds){ const on=!wentGym(ds); setGym(ds,on); save('workouts'); toast(on?(ds===today()?'Gym day logged. Nice work!':'Marked as a gym day'):'Gym day removed'); }
+function checkedEx(rid,ds){ const c=wkChecks()[ds]; return (c&&c[rid])||[]; }
+function setChecked(rid,ds,list){ const C=wkChecks(); if(list&&list.length){ (C[ds]=C[ds]||{})[rid]=list; } else if(C[ds]){ delete C[ds][rid]; if(!Object.keys(C[ds]).length) delete C[ds]; } }
+function routineDoneOn(rid,ds){ return S.workouts.sessions.some(s=>s.routineId===rid&&s.date===ds); }
+function markRoutineDone(r,ds){ const W=S.workouts; W.sessions.push({id:uid(),title:r.name,type:r.type||'Strength',date:ds,routineId:r.id,checkOnly:true,exercises:(r.exercises||[]).map(e=>({name:e.name})),minutes:'',notes:''});
+  setChecked(r.id,ds,(r.exercises||[]).map(e=>exKey(e.name))); const g=!wentGym(ds); setGym(ds,true); return g; }
+function toggleRoutineDone(r,ds){ const W=S.workouts; const ses=W.sessions.filter(s=>s.routineId===r.id&&s.date===ds);
+  if(ses.length){ const quick=ses.filter(s=>s.checkOnly); if(quick.length<ses.length){ toast('You logged this workout with sets. Open it from History to change it.'); return; }
+    W.sessions=W.sessions.filter(s=>!quick.includes(s)); setChecked(r.id,ds,null); save('workouts'); toast('Unchecked'); return; }
+  const g=markRoutineDone(r,ds); save('workouts'); toast(g?`${r.name} done and gym day logged`:`${r.name} checked off`); }
+function toggleExCheck(r,e,ds){ const k=exKey(e.name); const L=[...checkedEx(r.id,ds)]; const i=L.indexOf(k); if(i>=0) L.splice(i,1); else L.push(k); setChecked(r.id,ds,L);
+  const exs=r.exercises||[]; const all=exs.length&&exs.every(x=>L.includes(exKey(x.name)));
+  if(all&&!routineDoneOn(r.id,ds)){ const g=markRoutineDone(r,ds); save('workouts'); toast(g?`All done! ${r.name} checked off and gym day logged`:`All done! ${r.name} checked off`); return; }
+  if(!all&&i>=0){ const quick=S.workouts.sessions.filter(s=>s.routineId===r.id&&s.date===ds&&s.checkOnly); if(quick.length) S.workouts.sessions=S.workouts.sessions.filter(s=>!quick.includes(s)); }
+  save('workouts'); }
+function gymStats(){ const G=gymMap(), t=today(), now=new Date(); const days=Object.keys(G).filter(d=>G[d]);
+  const w0=ymd(sow(now)); const week=days.filter(d=>d>=w0&&d<=t).length; const month=days.filter(d=>d.startsWith(t.slice(0,7))).length; const year=days.filter(d=>d.startsWith(t.slice(0,4))).length;
+  let streak=0; for(let i=0;i<520;i++){ const a=ymd(addD(sow(now),-7*i)), b=ymd(addD(sow(now),-7*i+7)); const n=days.some(d=>d>=a&&d<b); if(n) streak++; else if(i===0) continue; else break; }
+  return {week,month,year,streak,total:days.length}; }
+function gymCheckIn(){ const t=today(), on=wentGym(t), st=gymStats();
+  return h('div',{class:'gym-in'},h('div',{class:'gym-txt'},h('b',null,on?'You went to the gym today':'Did you go to the gym today?'),h('span',{class:'small muted'},`${st.week} gym day${st.week===1?'':'s'} this week · ${st.month} this month`)),
+    h('button',{type:'button',class:'gym-btn'+(on?' on':''),'aria-pressed':on?'true':'false',onclick:()=>toggleGym(t)},h('span',{class:'chk'+(on?' on':'')}),on?'Went today':'I went'));
+}
+function wkGym(){
+  const t=today(), st=gymStats(), W=S.workouts;
+  const base=V.gymMonth||t.slice(0,7); const [yy,mm]=base.split('-').map(Number); const first=new Date(yy,mm-1,1); const nd=new Date(yy,mm,0).getDate();
+  const lead=(first.getDay()-wkStart()+7)%7; const shift=n=>{ const d=new Date(yy,mm-1+n,1); V.gymMonth=ymd(d).slice(0,7); render(true); };
+  const mN=Object.keys(gymMap()).filter(d=>d.startsWith(base)).length;
+  const cells=[]; for(let i=0;i<lead;i++) cells.push(h('span',null));
+  for(let d=1;d<=nd;d++){ const ds=`${base}-${String(d).padStart(2,'0')}`; const went=wentGym(ds), fut=ds>t; const did=W.sessions.some(s=>s.date===ds);
+    cells.push(h('button',{type:'button',class:'gym-d'+(went?' went':'')+(ds===t?' today':'')+(fut?' future':''),disabled:fut,'aria-pressed':went?'true':'false','aria-label':fmtD(ds,{weekday:'long',month:'long',day:'numeric'})+(went?', went to the gym':''),onclick:()=>toggleGym(ds)},h('span',{class:'num'},d),did?h('span',{class:'wd'}):null)); }
+  const thisWeek=[...Array(7)].map((_,i)=>ymd(addD(sow(new Date()),i)));
+  const done=W.sessions.filter(s=>s.date>=thisWeek[0]&&s.date<=thisWeek[6]).sort((a,b)=>a.date.localeCompare(b.date));
+  return [
+    gymCheckIn(),
+    h('div',{class:'stats',style:'margin-bottom:22px'},
+      h('div',{class:'stat'},h('div',{class:'k'},'This week'),h('div',{class:'v'},st.week),h('div',{class:'s'},st.week===1?'gym day':'gym days')),
+      h('div',{class:'stat'},h('div',{class:'k'},'Week streak'),h('div',{class:'v'},st.streak),h('div',{class:'s'},'weeks in a row')),
+      h('div',{class:'stat'},h('div',{class:'k'},'This month'),h('div',{class:'v'},st.month),h('div',{class:'s'},st.month===1?'gym day':'gym days')),
+      h('div',{class:'stat'},h('div',{class:'k'},'This year'),h('div',{class:'v'},st.year),h('div',{class:'s'},st.year===1?'gym day':'gym days'))),
+    h('div',{class:'grid2'},
+      block('Gym days',h('span',{class:'small faint'},'Tap a day to mark it'),h('div',{class:'gym-cal'},
+        h('div',{class:'gym-cal-h'},h('button',{type:'button',class:'btn ghost sm','aria-label':'Previous month',onclick:()=>shift(-1)},'‹'),h('b',null,fmtD(base+'-01',{month:'long',year:'numeric'}),h('span',{class:'small muted',style:'font-weight:400'},` · ${mN} day${mN===1?'':'s'}`)),h('button',{type:'button',class:'btn ghost sm','aria-label':'Next month',disabled:base>=t.slice(0,7),onclick:()=>shift(1)},'›')),
+        h('div',{class:'gym-grid'},[...Array(7)].map((_,i)=>h('span',{class:'dow'},DOW_ALL[(wkStart()+i)%7].slice(0,1))),cells),
+        h('div',{class:'gym-legend'},h('span',null,h('i',{style:'background:var(--good)'}),'Went to the gym'),h('span',null,h('i',{style:'background:var(--accent);border-radius:50%;width:6px;height:6px'}),'Workout done')))),
+      block('Workouts done this week',h('span',{class:'small faint'},`${done.length}`),done.length?h('div',{class:'rows'},done.map(s=>{ const r=W.routines.find(x=>x.id===s.routineId);
+        return h('div',{class:'row'},h('span',{class:'chk on',style:'pointer-events:none'}),h('span',{class:'small muted num',style:'width:56px;flex:none'},fmtD(s.date,{weekday:'short',day:'numeric'})),h('span',{class:'grow',style:'flex:1;min-width:0'},s.title||(r&&r.name)||'Workout'),s.checkOnly?h('span',{class:'small faint'},'checked off'):tag('logged','blue')); })):
+        h('div',{class:'empty'},'Tick a routine on the Routines tab when you finish it and it shows up here.')))];
+}
 function pageWorkouts(){
-  const W=wkEnsure(); let tab=V.wkTab||'routines'; if(!['routines','log','library','progress','history'].includes(tab)) tab='routines';
-  const tabs=h('div',{class:'fin-tabs wk-tabs'},seg([['routines','Routines'],['log','Log'],['library','Exercises'],['progress','Progress'],['history','History']],tab,v=>{V.wkTab=v;if(v==='routines')V.wkOpen=null;render(true)}));
-  const body=tab==='log'?wkLog():tab==='library'?wkLibrary():tab==='progress'?wkProgress():tab==='history'?wkHistory():wkRoutines();
+  const W=wkEnsure(); let tab=V.wkTab||'routines'; if(!['routines','gym','log','library','progress','history'].includes(tab)) tab='routines';
+  const tabs=h('div',{class:'fin-tabs wk-tabs'},seg([['routines','Routines'],['gym','Gym'],['log','Log'],['library','Exercises'],['progress','Progress'],['history','History']],tab,v=>{V.wkTab=v;if(v==='routines')V.wkOpen=null;render(true)}));
+  const body=tab==='gym'?wkGym():tab==='log'?wkLog():tab==='library'?wkLibrary():tab==='progress'?wkProgress():tab==='history'?wkHistory():wkRoutines();
   return page('workouts','Workouts','Your routines, what you lift each time, and how you are getting stronger.',[btn('Quick log',()=>editSession(null),'btn','plus'),btn('New routine',()=>editRoutine(null),'btn primary','plus')],
     tabs, body);
 }
