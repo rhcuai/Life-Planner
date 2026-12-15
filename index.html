@@ -1625,7 +1625,7 @@ function paintDay(ds){ const P=V.paint; if(!P) return; const C=S.calendar, cur=C
   save('calendar',{quiet:true}); }
 function editDayType(ty){
   const isNew=!ty, C=S.calendar; const n=ty?Object.values(C.dayMarks).filter(m=>m&&m.k===ty.id).length:0;
-  openForm({title:isNew?'New day color':'Edit day color',data:ty||{color:COLORS[(C.dayTypes.length+5)%COLORS.length]},
+  openForm({title:isNew?'New day color':'Edit day color',data:ty||{color:['green','orange','blue','pink','purple','yellow','red','brown','gray'].find(x=>!C.dayTypes.some(t=>t.color===x))||'green'},
     fields:[{key:'name',label:'What it means',full:true,required:true,ph:'e.g. Work, Day off, Night shift'},{key:'color',label:'Color',type:'color',full:true,def:'blue'}],
     onSave:o=>{ o.name=o.name.trim().slice(0,40); if(isNew){ const nt=Object.assign({id:uid()},o); C.dayTypes.push(nt); if(V.paint) V.paint.k=nt.id; } else Object.assign(ty,o); save('calendar'); },
     deleteLabel:n?`Delete (clears ${n} day${n>1?'s':''})`:'Delete',
