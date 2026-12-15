@@ -323,6 +323,52 @@ td.amt,th.amt{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .mv-sep{height:1px;background:var(--line);margin:5px 4px}
 .mv-h{font-size:12px;color:var(--muted);padding:4px 10px 2px;font-weight:500}
 .calm .bgp{right:0;left:auto}
+/* Calendar picker in the event form */
+.cp-pills{display:flex;gap:6px;flex-wrap:wrap}
+.cp-pill{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--bg);color:var(--fg);border-radius:999px;padding:6px 12px 6px 8px;font-size:14px;min-height:36px}
+.cp-pill .lg-sw{width:14px;height:14px}
+.cp-pill.on{border-color:var(--tf,var(--fg));background:var(--tb,var(--hover));color:var(--tf,var(--fg));font-weight:600}
+.cp-add{border-style:dashed;color:var(--muted)} .cp-add .ico svg{width:15px;height:15px}
+.cp-new{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--side)}
+.cp-new[hidden]{display:none}
+.sw-auto[class*=" t-"] span{background:var(--tb);color:var(--tf);border:2px solid var(--tf)}
+/* Day colors */
+.cell.marked,.calm .month .cell.marked{background:var(--tb)}
+.cell.marked:hover{background:color-mix(in srgb,var(--tb) 85%,var(--fg))}
+.dtop{display:flex;align-items:center;gap:4px;min-width:0;flex:none}
+.dtop .dnum{margin-left:auto}
+.dlabel{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11.5px;font-weight:700;color:var(--tf);padding-left:2px}
+.calm .dtop{flex-direction:column;gap:0}
+.calm .dtop .dnum{margin:2px auto 0}
+.calm .dlabel{order:2;flex:none;width:100%;text-align:center;font-size:9.5px;line-height:12px;padding:0 1px}
+.wg-h.marked{background:var(--tb)} .wg-h .dlabel{display:block;color:var(--tf);font-size:11px;padding:1px 0 0}
+.calpage .wg-h.marked{background:var(--tb)}
+.month.painting .chip,.month.painting .more{pointer-events:none}
+.month.painting .cell{cursor:cell;-webkit-user-select:none;user-select:none}
+.lg-sw{width:14px;height:14px;border-radius:4px;background:var(--solid,var(--tf));flex:none;display:inline-block}
+.daylegend{display:flex;flex-direction:column;gap:6px}
+.daylegend .block-h h3{margin:0}
+.paintbar{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--shadow)}
+.pb-top{display:flex;align-items:center;gap:8px;font-size:14px}
+.pb-opts{display:flex;gap:6px;flex-wrap:wrap}
+.pb-opt{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--bg);color:var(--fg);border-radius:999px;padding:6px 12px 6px 8px;font-size:14px;min-height:36px}
+.pb-opt .sw{width:16px;height:16px;border-radius:5px;background:var(--solid,var(--tf))}
+.pb-opt.on{border-color:var(--fg);background:var(--tb,var(--hover));font-weight:600}
+.pb-erase .sw{background:repeating-linear-gradient(45deg,var(--line) 0 3px,transparent 3px 6px);border:1px solid var(--line)}
+.pb-erase.on{background:var(--hover)}
+.pb-add{color:var(--muted);border-style:dashed}
+.pb-add .ico svg{width:15px;height:15px}
+.pb-title{font-size:16px;padding:8px 10px}
+.calm .paintbar{margin:0 8px 6px;padding:8px 10px;gap:6px}
+.calm .pb-opts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -2px;padding:0 2px}
+.calm .pb-opt{flex:none}
+.mlegend{flex:none;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 10px 6px}
+.ml-item{flex:none;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--tb,var(--card));color:var(--tf,var(--fg));border-radius:999px;padding:3px 10px 3px 6px;font-size:12.5px;font-weight:600}
+.ml-item .lg-sw{width:12px;height:12px;border-radius:3px}
+.ml-n{opacity:.7;font-weight:500;font-variant-numeric:tabular-nums}
+.ml-edit{background:var(--card);color:var(--muted);font-weight:500}
+.ml-edit .ico svg{width:14px;height:14px}
+.mv-item .lg-sw{margin:0 2px}
 /* Custom repeat */
 .rr-panel{border:1px solid var(--line);border-radius:10px;padding:12px;gap:12px;background:var(--side)}
 .rr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
@@ -1071,7 +1117,7 @@ const sow=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());return 
 const HEX_RE=/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
 function normHex(v){ const m=HEX_RE.exec(String(v||'').trim()); if(!m) return ''; let x=m[1].toLowerCase(); if(x.length===3) x=x.split('').map(c=>c+c).join(''); return '#'+x; }
 function hexCss(){ const set=new Set(); const add=c=>{ if(c&&c[0]==='#'&&normHex(c)) set.add(c); };
-  (S.calendar.cals||[]).forEach(c=>add(c.color)); (S.calendar.events||[]).forEach(e=>add(e.color)); ((S.habits&&S.habits.list)||[]).forEach(x=>add(x.color)); ((S.money&&S.money.goals)||[]).forEach(x=>add(x.color));
+  (S.calendar.cals||[]).forEach(c=>add(c.color)); (S.calendar.dayTypes||[]).forEach(c=>add(c.color)); (S.calendar.events||[]).forEach(e=>add(e.color)); ((S.habits&&S.habits.list)||[]).forEach(x=>add(x.color)); ((S.money&&S.money.goals)||[]).forEach(x=>add(x.color));
   let css=''; for(const c of set){ const n=parseInt(c.slice(1),16), r=n>>16, g=(n>>8)&255, b=n&255, lum=(0.299*r+0.587*g+0.114*b)/255;
     css+=`.t-${CSS.escape(c)}{--tb:color-mix(in srgb,${c} 24%,var(--bg));--tf:color-mix(in srgb,${c} 78%,var(--fg));--solid:${c};--onc:${lum>0.62?'#1d1c1a':'#ffffff'}}\n`; }
   let st=document.getElementById('hexColors'); if(!st){ st=document.createElement('style'); st.id='hexColors'; document.head.append(st); } if(st.textContent!==css) st.textContent=css; }
@@ -1393,6 +1439,19 @@ function buildField(f,vals){
   if(f.type==='textarea') ctl=h('textarea',{class:'input',id,rows:f.rows||3,placeholder:f.ph||null},v||'');
   else if(f.type==='lines') ctl=h('textarea',{class:'input',id,rows:f.rows||5,placeholder:f.ph||null},(v||[]).map(x=>typeof x==='string'?x:x.t).join('\n'));
   else if(f.type==='select') ctl=h('select',{class:'input',id},f.options.map(o=>{const [ov,ol]=Array.isArray(o)?o:[o,o]; return h('option',{value:ov,selected:String(v??f.def??'')===String(ov)},ol)}));
+  else if(f.type==='calpick'){ const cals=S.calendar.cals.filter(c=>!c.builtin||c.id===v); const hid=h('input',{type:'hidden',id,value:v||(cals[0]||{}).id||''});
+    const nName=h('input',{class:'input',id:'newCalName',maxlength:'60',placeholder:'Calendar name, e.g. Work','aria-label':'New calendar name'});
+    let nColor=COLORS[(S.calendar.cals.length+2)%COLORS.length];
+    const nSw=h('div',{class:'swatches',role:'radiogroup','aria-label':'New calendar color'}, COLORS.map(c=>h('label',{class:'sw t-'+c,title:c},h('input',{type:'radio',name:'newCalColor',value:c,checked:c===nColor,'aria-label':c,onchange:()=>{ nColor=c; hid._color=c; upd(); }}),h('span'))));
+    const nBox=h('div',{class:'cp-new',hidden:true}, nName, nSw);
+    const pills=h('div',{class:'cp-pills',role:'radiogroup','aria-label':'Calendar'});
+    const upd=()=>{ pills.querySelectorAll('.cp-pill').forEach(b=>{ const on=b.dataset.id===hid.value; b.classList.toggle('on',on); b.setAttribute('aria-checked',on?'true':'false'); }); nBox.hidden=hid.value!=='__new';
+      const fm=pills.closest('form'); const au=fm&&fm.querySelector('.sw-auto'); if(au){ const col=hid.value==='__new'?nColor:((S.calendar.cals.find(c=>c.id===hid.value)||{}).color||''); au.className='sw sw-auto'+(col?' t-'+col:''); } };
+    hid._color=nColor; hid._name=nName;
+    cals.forEach(c=>pills.append(h('button',{type:'button',class:'cp-pill t-'+c.color,role:'radio','data-id':c.id,onclick:()=>{ hid.value=c.id; upd(); }},h('span',{class:'lg-sw'}),c.name)));
+    pills.append(h('button',{type:'button',class:'cp-pill cp-add',role:'radio','data-id':'__new',onclick:()=>{ hid.value='__new'; upd(); setTimeout(()=>nName.focus(),0); }},ic('plus'),'New calendar'));
+    setTimeout(upd,0);
+    return h('div',{class:cls}, h('span',{class:'lbl'},f.label), pills, nBox, hid); }
   else if(f.type==='color'){ const cur=f.auto?(v||'auto'):(v||f.def||'blue'); const isHex=HEX_RE.test(cur);
     const code=h('input',{class:'input hex-in',id:'hex-'+f.key,placeholder:'#4285F4',maxlength:'7',autocomplete:'off',spellcheck:'false',value:isHex?cur.toUpperCase():'','aria-label':'Color code'});
     const pick=h('input',{type:'color',class:'hex-pick',value:isHex?normHex(cur):'#4285f4','aria-label':'Pick a color'});
@@ -1474,6 +1533,7 @@ function readField(form,f){
   if(f.type==='color'){ const hx=normHex((form.querySelector('#hex-'+f.key)||{}).value||''); if(hx) return hx; const r=form.querySelector(`input[name="${f.key}"]:checked`); const v=r?r.value:(f.def||'blue'); return v==='auto'?'':v; }
   if(f.type==='exercises') return [...form.querySelectorAll('[data-ex]')].map(r=>{ const g=k=>r.querySelector(`[data-k="${k}"]`).value; return {name:g('name').trim(),sets:num(g('sets'))||'',reps:num(g('reps'))||'',weight:num(g('weight'))||''}; }).filter(x=>x.name);
   if(f.type==='note') return '';
+  if(f.type==='calpick'){ const el=form.querySelector('#f-'+f.key); if(!el) return ''; if(el.value!=='__new') return el.value; const n=(el._name.value||'').trim().slice(0,60); return n?{name:n,color:el._color}:((S.calendar.cals.find(c=>!c.builtin)||S.calendar.cals[0]).id); }
   if(f.type==='photo'){ const el=form.querySelector('#f-'+f.key); return el&&el._read?el._read():null; }
   if(f.type==='file'){ const el=form.querySelector('#f-'+f.key); return el&&el.files&&el.files[0]||''; }
   const el=form.querySelector('#f-'+f.key); if(!el) return '';
@@ -1554,7 +1614,48 @@ function repeatText(ev){ if(!ev.repeat||ev.repeat==='none') return ''; if(ev.rep
 function defaultCals(){ return [{id:'personal',name:'Personal',color:'blue'},{id:'work',name:'Work',color:'purple'},{id:'health',name:'Health & fitness',color:'green'},{id:'social',name:'Friends & plans',color:'pink'},{id:'family',name:'Family & birthdays',color:'orange'}]; }
 function ensureCals(){ const c=S.calendar; if(!Array.isArray(c.cals)||!c.cals.length) c.cals=defaultCals(); if(c.showTasks===undefined) c.showTasks=true;
   if(!c.noHolidays&&!c.cals.some(x=>x.id==='holidays')) c.cals.push({id:'holidays',name:'US holidays',color:'red',hidden:false,builtin:true});
-  const ids=new Set(c.cals.map(x=>x.id)); for(const e of c.events) if(!ids.has(e.calId)) e.calId=c.cals[0].id; }
+  const ids=new Set(c.cals.map(x=>x.id)); for(const e of c.events) if(!ids.has(e.calId)) e.calId=c.cals[0].id;
+  if(!Array.isArray(c.dayTypes)) c.dayTypes=[{id:'work',name:'Work',color:(c.cals.find(x=>x.id==='work')||{}).color||'blue'}];
+  if(!c.dayMarks||typeof c.dayMarks!=='object'||Array.isArray(c.dayMarks)) c.dayMarks={}; }
+/* Day colors: color a whole day (e.g. work days) with a title, explained by a legend */
+const dayMarkOf=ds=>{ const m=S.calendar.dayMarks&&S.calendar.dayMarks[ds]; if(!m||!m.k) return null; const ty=(S.calendar.dayTypes||[]).find(x=>x.id===m.k); return ty?{type:ty,title:m.t||ty.name,color:ty.color}:null; };
+function paintDay(ds){ const P=V.paint; if(!P) return; const C=S.calendar, cur=C.dayMarks[ds];
+  if(!P.k){ if(!cur) return; delete C.dayMarks[ds]; }
+  else { const t=(P.t||'').trim(); if(cur&&cur.k===P.k&&(cur.t||'')===t) delete C.dayMarks[ds]; else C.dayMarks[ds]=t?{k:P.k,t}:{k:P.k}; }
+  save('calendar',{quiet:true}); }
+function editDayType(ty){
+  const isNew=!ty, C=S.calendar; const n=ty?Object.values(C.dayMarks).filter(m=>m&&m.k===ty.id).length:0;
+  openForm({title:isNew?'New day color':'Edit day color',data:ty||{color:COLORS[(C.dayTypes.length+5)%COLORS.length]},
+    fields:[{key:'name',label:'What it means',full:true,required:true,ph:'e.g. Work, Day off, Night shift'},{key:'color',label:'Color',type:'color',full:true,def:'blue'}],
+    onSave:o=>{ o.name=o.name.trim().slice(0,40); if(isNew){ const nt=Object.assign({id:uid()},o); C.dayTypes.push(nt); if(V.paint) V.paint.k=nt.id; } else Object.assign(ty,o); save('calendar'); },
+    deleteLabel:n?`Delete (clears ${n} day${n>1?'s':''})`:'Delete',
+    onDelete:isNew?null:()=>{ C.dayTypes=C.dayTypes.filter(x=>x!==ty); for(const k in C.dayMarks) if(C.dayMarks[k]&&C.dayMarks[k].k===ty.id) delete C.dayMarks[k]; if(V.paint&&V.paint.k===ty.id) V.paint.k=(C.dayTypes[0]||{}).id||''; save('calendar'); toast(n?`Deleted ${ty.name} and cleared ${n} day${n>1?'s':''}`:`Deleted ${ty.name}`); }});
+}
+function startPaint(k){ const C=S.calendar; V.paint={k:k!==undefined?k:((C.dayTypes[0]||{}).id||''),t:''}; V.mview=false; if(V.cal.mode!=='month') V.cal.mode='month'; if(!C.dayTypes.length){ render(true); editDayType(null); return; } render(true); }
+function monthCount(id,cur){ const pre=ymd(cur).slice(0,7); let n=0; for(const k in S.calendar.dayMarks) if(k.startsWith(pre)&&S.calendar.dayMarks[k]&&S.calendar.dayMarks[k].k===id) n++; return n; }
+function paintBar(){
+  const P=V.paint, C=S.calendar;
+  const opt=(k,label,color)=>h('button',{type:'button',class:'pb-opt'+(color?' t-'+color:' pb-erase')+(P.k===k?' on':''),'aria-pressed':P.k===k?'true':'false',onclick:()=>{ P.k=k; render(true); }},h('span',{class:'sw'}),label);
+  return h('div',{class:'paintbar',role:'region','aria-label':'Color days'},
+    h('div',{class:'pb-top'}, h('b',null,P.k?'Tap days to color them':'Tap days to clear their color'), h('span',{style:'flex:1'}), btn('Done',()=>{ V.paint=null; render(true); },'btn primary sm')),
+    h('div',{class:'pb-opts'}, C.dayTypes.map(ty=>opt(ty.id,ty.name,ty.color)), opt('','Clear',''),
+      h('button',{type:'button',class:'pb-opt pb-add','aria-label':'Add day color',onclick:()=>editDayType(null)},ic('plus'),'New')),
+    P.k?h('input',{class:'input pb-title',id:'paintTitle',maxlength:'40',value:P.t||'',placeholder:`Title on the day (optional, e.g. 9–5). Blank shows "${(C.dayTypes.find(x=>x.id===P.k)||{}).name||''}"`,'aria-label':'Title for colored days',oninput:e=>{ P.t=e.target.value; }}):null);
+}
+function dayLegend(cur){
+  const C=S.calendar;
+  return h('div',{class:'daylegend'},
+    h('div',{class:'block-h'},h('h3',null,'Day colors'),h('button',{class:'icon-btn','aria-label':'Add day color',onclick:()=>editDayType(null)},ic('plus'))),
+    C.dayTypes.length?h('div',{class:'calrows'}, C.dayTypes.map(ty=>h('div',{class:'calrow t-'+ty.color},
+      h('span',{class:'lg-sw'}), h('span',{class:'grow'},ty.name), h('span',{class:'small faint num',title:'Days this month'},monthCount(ty.id,cur)),
+      h('button',{class:'icon-btn','aria-label':'Edit '+ty.name,onclick:()=>editDayType(ty)},ic('edit'))))):h('div',{class:'small muted'},'Add a color, like Work, then color the days.'),
+    V.paint?null:btn('Color days',()=>startPaint(),'btn sm','paint'));
+}
+function mLegend(cur){
+  const C=S.calendar; if(!C.dayTypes.length||V.paint) return null;
+  return h('div',{class:'mlegend'}, C.dayTypes.map(ty=>h('button',{type:'button',class:'ml-item t-'+ty.color,onclick:()=>startPaint(ty.id),'aria-label':`${ty.name}: ${monthCount(ty.id,cur)} days this month. Tap to color days`},h('span',{class:'lg-sw'}),ty.name,h('span',{class:'ml-n'},monthCount(ty.id,cur)))),
+    h('button',{type:'button',class:'ml-item ml-edit',onclick:()=>startPaint()},ic('paint'),'Color days'));
+}
 const calOf=e=>S.calendar.cals.find(c=>c.id===e.calId)||S.calendar.cals[0]||{color:'blue',name:''};
 const evColor=e=>e.color||calOf(e).color||'blue';
 /* US holidays, worked out for any year */
@@ -1588,11 +1689,12 @@ const evTime=e=>e.start?fmtT(e.start):'All day';
 function editEvent(ev,defaults={}){
   if(ev&&ev.holiday){ openForm({title:ev.title,saveLabel:'Done',fields:[{key:'_',type:'note',text:`${fmtD(ev.date,{weekday:'long',month:'long',day:'numeric',year:'numeric'})}. From your US holidays calendar; hide or recolor it under My calendars.`}],onSave:()=>{}}); return; }
   const isNew=!ev;
-  const firstVis=(S.calendar.cals.find(c=>!c.hidden)||S.calendar.cals[0]).id;
-  openForm({title:isNew?'New event':'Edit event', data:ev||Object.assign({date:today(),color:'',calId:firstVis,repeat:'none'},defaults),
-    fields:[{key:'title',label:'Title',full:true,required:true,ph:'Add a title'},{key:'calId',label:'Calendar',type:'select',full:true,options:S.calendar.cals.map(c=>[c.id,c.name])},{key:'date',label:'Date',type:'date'},{key:'repeat',label:'Repeats',type:'repeat'},
-      {key:'start',label:'Start time',type:'time',hint:'Leave empty for all day'},{key:'end',label:'End time',type:'time'},{key:'color',label:'Color',type:'color',full:true,auto:'Calendar color'},{key:'notes',label:'Notes',type:'textarea',full:true}],
-    onSave:o=>{ const r=o.repeat; o.repeat=r.repeat; if(r.rr) o.rr=r.rr; if(isNew) S.calendar.events.push(Object.assign({id:uid()},o)); else { Object.assign(ev,o); if(!r.rr) delete ev.rr; } save('calendar'); },
+  const C=S.calendar, firstVis=(C.cals.find(c=>!c.hidden)||C.cals[0]).id, last=C.cals.find(c=>c.id===C.lastCal&&!c.builtin);
+  openForm({title:isNew?'New event':'Edit event', data:ev||Object.assign({date:today(),color:'',calId:last?last.id:firstVis,repeat:'none'},defaults),
+    fields:[{key:'title',label:'Title',full:true,required:true,ph:'Add a title'},{key:'calId',label:'Calendar (its color is used automatically)',type:'calpick',full:true},{key:'date',label:'Date',type:'date'},{key:'repeat',label:'Repeats',type:'repeat'},
+      {key:'start',label:'Start time',type:'time',hint:'Leave empty for all day'},{key:'end',label:'End time',type:'time'},{key:'color',label:'Color (leave on "Calendar color" to match the calendar)',type:'color',full:true,auto:'Calendar color'},{key:'notes',label:'Notes',type:'textarea',full:true}],
+    onSave:o=>{ if(o.calId&&typeof o.calId==='object'){ const nc=Object.assign({id:uid(),hidden:false},o.calId); C.cals.push(nc); o.calId=nc.id; } if(C.lastCal!==o.calId) C.lastCal=o.calId;
+      const r=o.repeat; o.repeat=r.repeat; if(r.rr) o.rr=r.rr; if(isNew) S.calendar.events.push(Object.assign({id:uid()},o)); else { Object.assign(ev,o); if(!r.rr) delete ev.rr; } save('calendar'); },
     onDelete:isNew?null:()=>{ S.calendar.events=S.calendar.events.filter(x=>x!==ev); save('calendar'); }});
 }
 function editTask(t,defaults={}){
@@ -1703,9 +1805,9 @@ function pageCalendar(){
       h('div',{class:'cal-right'}, h('button',{type:'button',class:'btn sm cal-expand',onclick:()=>setCollapsed(!document.querySelector('.app').classList.contains('collapsed'))},ic(document.querySelector('.app').classList.contains('collapsed')?'right':'collapse'),document.querySelector('.app').classList.contains('collapsed')?'Show sidebar':'Expand calendar'),
         h('div',{class:'bgp-wrap'},
           h('button',{type:'button',class:'btn sm'+(V.bgPick?' on':''),id:'bgBtn','aria-haspopup':'dialog','aria-expanded':V.bgPick?'true':'false',onclick:()=>{V.bgPick=!V.bgPick;V.pick=null;render(true)}},ic('paint'),h('span',{class:'bgp-label'},'Background')),
-          V.bgPick?calBgPopover():null), seg([['day','Day'],['week','Week'],['month','Month']],mode,v=>{c.mode=v;render(true)}), btn('New event',()=>editEvent(null,{date:newDate}),'btn primary sm','plus'))),
+          V.bgPick?calBgPopover():null), seg([['day','Day'],['week','Week'],['month','Month']],mode,v=>{c.mode=v;render(true)}), V.paint?null:btn('Color days',()=>startPaint(),'btn sm','paint'), btn('New event',()=>editEvent(null,{date:newDate}),'btn primary sm','plus'))),
     h('div',{class:'cal-layout'+(panelOpen?'':' nopanel')}, panelOpen?calPanel():null,
-      h('div',{class:'cal-main'}, mode==='month'?monthGrid(cur):weekGrid(cur,mode==='day'?1:7))));
+      h('div',{class:'cal-main'}, V.paint?paintBar():null, mode==='month'?monthGrid(cur):weekGrid(cur,mode==='day'?1:7))));
 }
 const isCalMob=()=>window.innerWidth<=640;
 function calMobile(step,setYM,newDate){
@@ -1741,8 +1843,9 @@ function calMobile(step,setYM,newDate){
       h('div',{class:'bgp-wrap'},
         h('button',{type:'button',class:'icon-btn mh-btn'+(V.mview?' on':''),id:'mviewBtn','aria-label':'View and calendars','aria-haspopup':'dialog','aria-expanded':V.mview?'true':'false',onclick:()=>{ V.mview=!V.mview; V.pick=null; V.bgPick=false; render(true); }},ic('dots')),
         V.mview?mViewMenu():null, V.bgPick?calBgPopover():null)),
+    V.paint?paintBar():(mode==='month'?mLegend(cur):null),
     main,
-    h('button',{type:'button',class:'fab','aria-label':'New event',onclick:()=>editEvent(null,{date:newDate})},ic('plus')));
+    V.paint?null:h('button',{type:'button',class:'fab','aria-label':'New event',onclick:()=>editEvent(null,{date:newDate})},ic('plus')));
 }
 function mViewMenu(){
   const c=V.cal, C=S.calendar;
@@ -1756,6 +1859,11 @@ function mViewMenu(){
     calRow(C.showTasks!==false,'gray','Tasks with due dates',()=>{ C.showTasks=C.showTasks===false; save('calendar'); }),
     h('div',{class:'mv-sep'}),
     item('Add calendar',false,()=>{ close(); editCal(null); },'plus'),
+    h('div',{class:'mv-sep'}), h('div',{class:'mv-h'},'Day colors'),
+    C.dayTypes.map(ty=>h('button',{type:'button',class:'mv-item t-'+ty.color,onclick:()=>{ close(); editDayType(ty); }},h('span',{class:'lg-sw'}),h('span',{class:'grow'},ty.name),ic('edit'))),
+    item('Color days',false,()=>startPaint(),'paint'),
+    item('Add day color',false,()=>{ close(); render(true); editDayType(null); },'plus'),
+    h('div',{class:'mv-sep'}),
     item('Import from Google or Apple',false,()=>{ close(); render(true); openImport(); },'down'),
     item('Calendar background',false,()=>{ close(); V.bgPick=true; render(true); },'paint'));
 }
@@ -1898,29 +2006,32 @@ function calPanel(){
     h('div',{class:'calrows'}, C.cals.map(cal=>row(!cal.hidden,cal.color,cal.name,()=>{cal.hidden=!cal.hidden;save('calendar')},()=>editCal(cal),C.events.filter(e=>e.calId===cal.id).length)),
       row(C.showTasks!==false,'gray','Tasks with due dates',()=>{C.showTasks=C.showTasks===false;save('calendar')},null,null)),
     btn('Add calendar',()=>editCal(null),'btn ghost sm','plus'),
-    btn('Import from Google or Apple',openImport,'btn ghost sm','down'));
+    btn('Import from Google or Apple',openImport,'btn ghost sm','down'),
+    h('div',{class:'mv-sep'}), dayLegend(V.cal.cur));
 }
 function monthGrid(cur,mob){
   const first=new Date(cur.getFullYear(),cur.getMonth(),1), start=sow(first);
   const dim=new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate();
   const weeks=mob?6:Math.ceil((((first.getDay()-wkStart()+7)%7)+dim)/7);
   const t=today(); const cells=[];
-  for(let i=0;i<weeks*7;i++){ const d=addD(start,i), ds=ymd(d); const evs=eventsOn(ds,true), tks=tasksDue(ds,true);
+  const paint=!!V.paint;
+  for(let i=0;i<weeks*7;i++){ const d=addD(start,i), ds=ymd(d); const evs=eventsOn(ds,true), tks=tasksDue(ds,true), mk=dayMarkOf(ds);
     const items=[...evs.map(e=>h('button',{type:'button',class:'chip t-'+evColor(e),onclick:x=>{x.stopPropagation();editEvent(e)}},e.start&&h('span',{class:'tm'},fmtT(e.start)),e.title)),
       ...tks.map(k=>h('button',{type:'button',class:'chip task',onclick:x=>{x.stopPropagation();editTask(k)}},'☐ ',k.title))];
-    const fit=mob?Math.max(1,Math.floor(((window.innerHeight-76)/6-27)/16)):Math.max(1,Math.floor(((window.innerHeight-(window.innerWidth<=820?230:170))/weeks-30)/(window.innerWidth<=820?17:21)));
+    const fit=mob?Math.max(1,Math.floor(((window.innerHeight-(paint?150:100))/6-27-(mk?13:0))/16)):Math.max(1,Math.floor(((window.innerHeight-(window.innerWidth<=820?230:170))/weeks-30)/(window.innerWidth<=820?17:21)));
     const shown=items.length>fit?items.slice(0,Math.max(1,fit-1)):items;
-    cells.push(h('div',{class:'cell'+(d.getMonth()!==cur.getMonth()?' out':'')+(ds===t?' today':''),onclick:()=>editEvent(null,{date:ds}),role:'button',tabindex:'0','aria-label':'Add event on '+fmtD(ds),onkeydown:e=>{if(e.key==='Enter'&&e.target===e.currentTarget)editEvent(null,{date:ds})}},
-      h('span',{class:'dnum'},d.getDate()), shown, items.length>shown.length&&h('span',{class:'more'},`${items.length-shown.length} more`)));
+    const act=()=>paint?paintDay(ds):editEvent(null,{date:ds});
+    cells.push(h('div',{class:'cell'+(d.getMonth()!==cur.getMonth()?' out':'')+(ds===t?' today':'')+(mk?' marked t-'+mk.color:''),onclick:act,role:'button',tabindex:'0','aria-label':(paint?'Color ':'Add event on ')+fmtD(ds)+(mk?` (${mk.title})`:''),onkeydown:e=>{if(e.key==='Enter'&&e.target===e.currentTarget)act()}},
+      h('div',{class:'dtop'}, mk?h('span',{class:'dlabel'},mk.title):null, h('span',{class:'dnum'},d.getDate())), shown, items.length>shown.length&&h('span',{class:'more'},`${items.length-shown.length} more`)));
   }
-  return h('div',{class:'month'}, dowOrder().map(d=>h('div',{class:'dow'},mob?d.slice(0,1):d)), cells);
+  return h('div',{class:'month'+(paint?' painting':'')}, dowOrder().map(d=>h('div',{class:'dow'},mob?d.slice(0,1):d)), cells);
 }
 function weekGrid(cur,n=7){
   const a=n===7?sow(cur):new Date(cur.getFullYear(),cur.getMonth(),cur.getDate()), H0=6, H1=24, PX=44, t=today(); const now=new Date();
   const days=[...Array(n)].map((_,i)=>addD(a,i));
   const grid=h('div',{class:'weekgrid'+(n===1?' oneday':'')});
   grid.append(h('div',{class:'wg-h',style:'border-left:0'}));
-  days.forEach(d=>grid.append(h('div',{class:'wg-h'+(ymd(d)===t?' today':'')+(n===1?' left':'')},n===1?d.toLocaleDateString(undefined,{weekday:'long'}):dowName(d),h('b',null,d.getDate()))));
+  days.forEach(d=>{ const mk=dayMarkOf(ymd(d)); grid.append(h('div',{class:'wg-h'+(ymd(d)===t?' today':'')+(n===1?' left':'')+(mk?' marked t-'+mk.color:'')},n===1?d.toLocaleDateString(undefined,{weekday:'long'}):dowName(d),h('b',null,d.getDate()),mk?h('span',{class:'dlabel'},mk.title):null)); });
   grid.append(h('div',{class:'wg-h',style:'border-left:0;font-size:10.5px;padding-top:6px'},'all day'));
   days.forEach(d=>{ const ds=ymd(d); grid.append(h('div',{class:'wg-allday'}, eventsOn(ds,true).filter(e=>!e.start).map(e=>h('button',{type:'button',class:'chip t-'+evColor(e),onclick:()=>editEvent(e)},e.title)), tasksDue(ds,true).map(k=>h('button',{type:'button',class:'chip task',onclick:()=>editTask(k)},'☐ ',k.title)))); });
   grid.append(h('div',{class:'wg-hours'},[...Array(H1-H0)].map((_,i)=>h('div',null,i===0?'':fmtT(`${H0+i}:00`)))));
