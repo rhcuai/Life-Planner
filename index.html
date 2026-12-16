@@ -332,9 +332,24 @@ td.amt,th.amt{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .cp-new{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--side)}
 .cp-new[hidden]{display:none}
 .sw-auto[class*=" t-"] span{background:var(--tb);color:var(--tf);border:2px solid var(--tf)}
+/* Drag to move */
+.chip.dragable{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+@media (hover:hover){ .chip.dragable{cursor:grab} }
+.calm .chip.dragable{touch-action:none}
+.chip.dragging{opacity:.35}
+.drag-ghost{position:fixed;left:0;top:0;z-index:200;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.25);opacity:.95;margin:0}
+.is-dragging,.is-dragging *{cursor:grabbing!important}
+.cell.drop-over{outline:2.5px dashed var(--accent);outline-offset:-3px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
 /* Day colors */
+.pb-rep{display:flex;gap:8px;flex-wrap:wrap}
+.pb-rep label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);flex:1 1 150px;min-width:0}
+.pb-rep .input{flex:1;min-width:0;font-size:16px;padding:6px 8px}
+.chip.multi{border-radius:3px}
 .cell.marked,.calm .month .cell.marked{background:var(--tb)}
-.cell.marked:hover{background:color-mix(in srgb,var(--tb) 85%,var(--fg))}
+.cell.marked,.calm .month .cell.marked{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--solid,var(--tf)) 70%,transparent),inset 0 0 0 4px var(--bg);border-radius:6px}
+.wg-h.marked{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--solid,var(--tf)) 70%,transparent)}
+.calm .month .cell.marked{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--solid,var(--tf)) 75%,transparent),inset 0 0 0 3px var(--bg);border-radius:5px}
+.cell.marked:hover{background:color-mix(in srgb,var(--tb) 93%,var(--fg))}
 .dtop{display:flex;align-items:center;gap:4px;min-width:0;flex:none}
 .dtop .dnum{margin-left:auto}
 .dlabel{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11.5px;font-weight:700;color:var(--tf);padding-left:2px}
@@ -1583,7 +1598,15 @@ function lastByCount(ev,r){ /* date of the count-th occurrence, cached */
   for(let i=0;i<366*30&&left>0;i++){ if(i===0||matchRule(r,a,d)){ left--; last=ymd(d); } d=addD(d,1); }
   if(countEnd.size>500) countEnd.clear(); countEnd.set(key,last); return last;
 }
+const isMulti=e=>!!(e.endDate&&e.endDate>e.date);
+const dayDiff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
 function occurs(ev,ds){
+  if(!isMulti(ev)) return occursStart(ev,ds);
+  if(ds<ev.date) return false; const span=Math.min(366,dayDiff(ev.date,ev.endDate)); const b=pd(ds);
+  for(let k=0;k<=span;k++) if(occursStart(ev,ymd(addD(b,-k)))) return true;
+  return false;
+}
+function occursStart(ev,ds){
   if(ev.date===ds) return true;
   if(ds<ev.date) return false;
   const r=ruleOf(ev); if(!r) return false;
@@ -1619,10 +1642,19 @@ function ensureCals(){ const c=S.calendar; if(!Array.isArray(c.cals)||!c.cals.le
   if(!c.dayMarks||typeof c.dayMarks!=='object'||Array.isArray(c.dayMarks)) c.dayMarks={}; }
 /* Day colors: color a whole day (e.g. work days) with a title, explained by a legend */
 const dayMarkOf=ds=>{ const m=S.calendar.dayMarks&&S.calendar.dayMarks[ds]; if(!m||!m.k) return null; const ty=(S.calendar.dayTypes||[]).find(x=>x.id===m.k); return ty?{type:ty,title:m.t||ty.name,color:ty.color}:null; };
+const DAY_REPEATS=[['0','Just that day'],['7','Every week'],['14','Every 2 weeks'],['21','Every 3 weeks'],['28','Every 4 weeks'],['m','Every month (same date)']];
+function repeatDates(ds,rep,until){ const out=[ds]; if(!rep||rep==='0') return out; const a=pd(ds), lim=until&&until>ds?until:ymd(addD(a,365));
+  for(let i=1;i<800;i++){ let d; if(rep==='m'){ const y=a.getFullYear(), m=a.getMonth()+i, dim=new Date(y,m+1,0).getDate(); if(a.getDate()>dim) continue; d=new Date(y,m,a.getDate()); } else d=addD(a,i*+rep);
+    const x=ymd(d); if(x>lim) break; out.push(x); }
+  return out; }
 function paintDay(ds){ const P=V.paint; if(!P) return; const C=S.calendar, cur=C.dayMarks[ds];
+  if(P.rep&&P.rep!=='0'){ const list=repeatDates(ds,P.rep,P.until), t=(P.t||'').trim();
+    if(!P.k||(cur&&cur.k===P.k&&(cur.t||'')===t)){ let n=0; for(const d of list){ const m=C.dayMarks[d]; if(m&&(!P.k||m.k===P.k)){ delete C.dayMarks[d]; n++; } } toast(`Cleared ${n} day${n===1?'':'s'}`); }
+    else { for(const d of list) C.dayMarks[d]=t?{k:P.k,t}:{k:P.k}; toast(`Colored ${list.length} days, through ${fmtD(list[list.length-1],{month:'short',day:'numeric',year:'numeric'})}`); }
+    save('calendar'); return; }
   if(!P.k){ if(!cur) return; delete C.dayMarks[ds]; }
   else { const t=(P.t||'').trim(); if(cur&&cur.k===P.k&&(cur.t||'')===t) delete C.dayMarks[ds]; else C.dayMarks[ds]=t?{k:P.k,t}:{k:P.k}; }
-  save('calendar',{quiet:true}); }
+  save('calendar'); }
 function editDayType(ty){
   const isNew=!ty, C=S.calendar; const n=ty?Object.values(C.dayMarks).filter(m=>m&&m.k===ty.id).length:0;
   openForm({title:isNew?'New day color':'Edit day color',data:ty||{color:['green','orange','blue','pink','purple','yellow','red','brown','gray'].find(x=>!C.dayTypes.some(t=>t.color===x))||'green'},
@@ -1637,9 +1669,12 @@ function paintBar(){
   const P=V.paint, C=S.calendar;
   const opt=(k,label,color)=>h('button',{type:'button',class:'pb-opt'+(color?' t-'+color:' pb-erase')+(P.k===k?' on':''),'aria-pressed':P.k===k?'true':'false',onclick:()=>{ P.k=k; render(true); }},h('span',{class:'sw'}),label);
   return h('div',{class:'paintbar',role:'region','aria-label':'Color days'},
-    h('div',{class:'pb-top'}, h('b',null,P.k?'Tap days to color them':'Tap days to clear their color'), h('span',{style:'flex:1'}), btn('Done',()=>{ V.paint=null; render(true); },'btn primary sm')),
+    h('div',{class:'pb-top'}, h('b',null,P.rep&&P.rep!=='0'?(P.k?'Tap the first day; it repeats from there':'Tap a day to clear it and its repeats'):(P.k?'Tap days to color them':'Tap days to clear their color')), h('span',{style:'flex:1'}), btn('Done',()=>{ V.paint=null; render(true); },'btn primary sm')),
     h('div',{class:'pb-opts'}, C.dayTypes.map(ty=>opt(ty.id,ty.name,ty.color)), opt('','Clear',''),
       h('button',{type:'button',class:'pb-opt pb-add','aria-label':'Add day color',onclick:()=>editDayType(null)},ic('plus'),'New')),
+    h('div',{class:'pb-rep'},
+      h('label',null,h('span',null,'Repeat'),h('select',{class:'input',id:'paintRep','aria-label':'Repeat',onchange:e=>{ P.rep=e.target.value; if(P.rep!=='0'&&!P.until) P.until=ymd(addD(new Date(),182)); render(true); }},DAY_REPEATS.map(([v,l])=>h('option',{value:v,selected:(P.rep||'0')===v},l)))),
+      P.rep&&P.rep!=='0'?h('label',null,h('span',null,'Until'),h('input',{type:'date',class:'input',id:'paintUntil',value:P.until||'',onchange:e=>{ P.until=e.target.value; }})):null),
     P.k?h('input',{class:'input pb-title',id:'paintTitle',maxlength:'40',value:P.t||'',placeholder:`Title on the day (optional, e.g. 9–5). Blank shows "${(C.dayTypes.find(x=>x.id===P.k)||{}).name||''}"`,'aria-label':'Title for colored days',oninput:e=>{ P.t=e.target.value; }}):null);
 }
 function dayLegend(cur){
@@ -1691,9 +1726,10 @@ function editEvent(ev,defaults={}){
   const isNew=!ev;
   const C=S.calendar, firstVis=(C.cals.find(c=>!c.hidden)||C.cals[0]).id, last=C.cals.find(c=>c.id===C.lastCal&&!c.builtin);
   openForm({title:isNew?'New event':'Edit event', data:ev||Object.assign({date:today(),color:'',calId:last?last.id:firstVis,repeat:'none'},defaults),
-    fields:[{key:'title',label:'Title',full:true,required:true,ph:'Add a title'},{key:'calId',label:'Calendar (its color is used automatically)',type:'calpick',full:true},{key:'date',label:'Date',type:'date'},{key:'repeat',label:'Repeats',type:'repeat'},
+    fields:[{key:'title',label:'Title',full:true,required:true,ph:'Add a title'},{key:'calId',label:'Calendar (its color is used automatically)',type:'calpick',full:true},{key:'date',label:'Start date',type:'date'},{key:'endDate',label:'End date',type:'date',hint:'For trips and anything longer than a day. Leave empty for one day.'},{key:'repeat',label:'Repeats',type:'repeat',full:true},
       {key:'start',label:'Start time',type:'time',hint:'Leave empty for all day'},{key:'end',label:'End time',type:'time'},{key:'color',label:'Color (leave on "Calendar color" to match the calendar)',type:'color',full:true,auto:'Calendar color'},{key:'notes',label:'Notes',type:'textarea',full:true}],
     onSave:o=>{ if(o.calId&&typeof o.calId==='object'){ const nc=Object.assign({id:uid(),hidden:false},o.calId); C.cals.push(nc); o.calId=nc.id; } if(C.lastCal!==o.calId) C.lastCal=o.calId;
+      if(!o.endDate||o.endDate<=o.date){ o.endDate=''; } if(ev&&!o.endDate) delete ev.endDate; if(!o.endDate) delete o.endDate;
       const r=o.repeat; o.repeat=r.repeat; if(r.rr) o.rr=r.rr; if(isNew) S.calendar.events.push(Object.assign({id:uid()},o)); else { Object.assign(ev,o); if(!r.rr) delete ev.rr; } save('calendar'); },
     onDelete:isNew?null:()=>{ S.calendar.events=S.calendar.events.filter(x=>x!==ev); save('calendar'); }});
 }
@@ -1819,7 +1855,7 @@ function calMobile(step,setYM,newDate){
   const pane=main.firstChild; let sx=null, sy=null, st=0, lock=null, dx=0, busy=false;
   const ease='transform .26s cubic-bezier(.2,.75,.25,1)';
   main.addEventListener('touchstart',e=>{ if(busy||e.touches.length>1) return; const t=e.touches[0]; sx=t.clientX; sy=t.clientY; st=Date.now(); lock=null; dx=0; pane.style.transition='none'; },{passive:true});
-  main.addEventListener('touchmove',e=>{ if(sx===null) return; const t=e.touches[0]; const mx=t.clientX-sx, my=t.clientY-sy;
+  main.addEventListener('touchmove',e=>{ if(DRAG){ if(sx!==null){ sx=null; pane.style.transition='none'; pane.style.transform=''; } return; } if(sx===null) return; const t=e.touches[0]; const mx=t.clientX-sx, my=t.clientY-sy;
     if(lock===null&&(Math.abs(mx)>8||Math.abs(my)>8)) lock=Math.abs(mx)>Math.abs(my)?'x':'y';
     if(lock!=='x') return; if(e.cancelable) e.preventDefault(); dx=mx; pane.style.transform=`translate3d(${dx}px,0,0)`; },{passive:false});
   const end=()=>{ if(sx===null) return; sx=null; if(lock!=='x'){ pane.style.transform=''; return; }
@@ -1970,7 +2006,8 @@ function importCalendarFile(file,name,color){
       let R=rruleToRule(x.rrule,x.start.date); if(R===null){ R={repeat:'none'}; approx++; }
       const ended=R.rr&&R.rr.until&&R.rr.until<cutoff;
       if((R.repeat==='none'||ended)&&x.start.date<cutoff){ skippedOld++; continue; }
-      const ev={title:(x.title||'(No title)').slice(0,200),date:x.start.date,start:x.start.time,end:x.end&&x.end.time&&x.end.date===x.start.date?x.end.time:'',repeat:ended?'none':R.repeat,calId:cal.id,color:'',
+      const ed=x.end&&x.end.date>x.start.date?(x.end.time||x.start.time?x.end.date:ymd(addD(pd(x.end.date),-1))):'';
+      const ev={title:(x.title||'(No title)').slice(0,200),date:x.start.date,start:x.start.time,...(ed>x.start.date?{endDate:ed}:{}),end:x.end&&x.end.time&&x.end.date===x.start.date?x.end.time:'',repeat:ended?'none':R.repeat,calId:cal.id,color:'',
         notes:[x.loc?('Where: '+x.loc):'',x.desc||''].filter(Boolean).join('\n').slice(0,400),uid:x.uid||''};
       if(R.rr&&!ended) ev.rr=R.rr;
       const old=ev.uid&&existing.get(ev.uid);
@@ -2009,6 +2046,35 @@ function calPanel(){
     btn('Import from Google or Apple',openImport,'btn ghost sm','down'),
     h('div',{class:'mv-sep'}), dayLegend(V.cal.cur));
 }
+/* Drag an event or task chip to another day (mouse: drag; touch: hold, then drag) */
+let DRAG=null, dragEndAt=0;
+const dragBlocked=()=>Date.now()-dragEndAt<450;
+function chipDrag(pe,item){
+  if(V.paint||(pe.pointerType==='mouse'&&pe.button!==0)) return;
+  const el=pe.currentTarget, touch=pe.pointerType!=='mouse', sx=pe.clientX, sy=pe.clientY;
+  const st={id:pe.pointerId,on:false,ghost:null,over:null,timer:null,lx:sx,ly:sy};
+  const place=(x,y)=>{ st.ghost.style.transform=`translate(${x-st.dx}px,${y-st.dy}px)`; const t=document.elementFromPoint(x,y); const c=t&&t.closest('.swipe-side')?null:t&&t.closest('.cell[data-ds]');
+    if(c!==st.over){ if(st.over) st.over.classList.remove('drop-over'); st.over=c; if(c) c.classList.add('drop-over'); } };
+  const begin=()=>{ st.on=true; DRAG=st; const r=el.getBoundingClientRect(); st.dx=sx-r.left; st.dy=sy-r.top;
+    st.ghost=el.cloneNode(true); st.ghost.classList.add('drag-ghost'); st.ghost.style.width=r.width+'px'; document.body.append(st.ghost);
+    el.classList.add('dragging'); document.body.classList.add('is-dragging'); if(touch&&navigator.vibrate) navigator.vibrate(10); place(st.lx,st.ly); };
+  const cleanup=()=>{ clearTimeout(st.timer); removeEventListener('pointermove',move); removeEventListener('pointerup',up); removeEventListener('pointercancel',cancel); removeEventListener('touchmove',block);
+    if(st.ghost) st.ghost.remove(); if(st.over) st.over.classList.remove('drop-over'); el.classList.remove('dragging'); document.body.classList.remove('is-dragging'); if(DRAG===st) DRAG=null; };
+  const move=e=>{ if(e.pointerId!==st.id) return; st.lx=e.clientX; st.ly=e.clientY;
+    if(!st.on){ const d=Math.hypot(e.clientX-sx,e.clientY-sy); if(touch){ if(d>10) cleanup(); return; } if(d<5) return; begin(); }
+    e.preventDefault(); place(e.clientX,e.clientY); };
+  const up=e=>{ if(e.pointerId!==st.id) return; const was=st.on, ds=st.over&&st.over.dataset.ds; cleanup(); if(was){ dragEndAt=Date.now(); if(ds) dropOn(item,ds); } };
+  const cancel=e=>{ if(e.pointerId!==st.id) return; if(st.on) dragEndAt=Date.now(); cleanup(); };
+  const block=e=>{ if(st.on&&e.cancelable) e.preventDefault(); };
+  addEventListener('pointermove',move,{passive:false}); addEventListener('pointerup',up); addEventListener('pointercancel',cancel); addEventListener('touchmove',block,{passive:false});
+  if(touch) st.timer=setTimeout(begin,380);
+}
+function dropOn(item,ds){
+  if(item.task){ const k=item.task; if(k.due===ds) return; k.due=ds; save('tasks'); toast(`Moved "${k.title}" to ${fmtD(ds)}`); return; }
+  const e=item.ev; const from=item.ds||e.date; if(e.holiday||from===ds) return;
+  if(e.repeat&&e.repeat!=='none'){ toast('Repeating events can’t be dragged. Open the event to change its date.'); return; }
+  const n=dayDiff(from,ds), mu=isMulti(e); e.date=ymd(addD(pd(e.date),n)); if(mu) e.endDate=ymd(addD(pd(e.endDate),n)); save('calendar'); toast(`Moved "${e.title}" to ${fmtD(ds)}`);
+}
 function monthGrid(cur,mob){
   const first=new Date(cur.getFullYear(),cur.getMonth(),1), start=sow(first);
   const dim=new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate();
@@ -2016,12 +2082,12 @@ function monthGrid(cur,mob){
   const t=today(); const cells=[];
   const paint=!!V.paint;
   for(let i=0;i<weeks*7;i++){ const d=addD(start,i), ds=ymd(d); const evs=eventsOn(ds,true), tks=tasksDue(ds,true), mk=dayMarkOf(ds);
-    const items=[...evs.map(e=>h('button',{type:'button',class:'chip t-'+evColor(e),onclick:x=>{x.stopPropagation();editEvent(e)}},e.start&&h('span',{class:'tm'},fmtT(e.start)),e.title)),
-      ...tks.map(k=>h('button',{type:'button',class:'chip task',onclick:x=>{x.stopPropagation();editTask(k)}},'☐ ',k.title))];
-    const fit=mob?Math.max(1,Math.floor(((window.innerHeight-(paint?150:100))/6-27-(mk?13:0))/16)):Math.max(1,Math.floor(((window.innerHeight-(window.innerWidth<=820?230:170))/weeks-30)/(window.innerWidth<=820?17:21)));
+    const items=[...evs.map(e=>{ const cont=isMulti(e)&&!occursStart(e,ds); return h('button',{type:'button',class:'chip t-'+evColor(e)+(e.holiday?'':' dragable')+(isMulti(e)?' multi':''),onpointerdown:e.holiday?null:x=>chipDrag(x,{ev:e,ds}),onclick:x=>{x.stopPropagation();if(dragBlocked())return;editEvent(e)}},e.start&&!cont&&h('span',{class:'tm'},fmtT(e.start)),cont?'↳ ':'',e.title); }),
+      ...tks.map(k=>h('button',{type:'button',class:'chip task dragable',onpointerdown:x=>chipDrag(x,{task:k}),onclick:x=>{x.stopPropagation();if(dragBlocked())return;editTask(k)}},'☐ ',k.title))];
+    const fit=mob?Math.max(1,Math.floor(((window.innerHeight-(paint?210:100))/6-27-(mk?13:0))/16)):Math.max(1,Math.floor(((window.innerHeight-(window.innerWidth<=820?230:170))/weeks-30)/(window.innerWidth<=820?17:21)));
     const shown=items.length>fit?items.slice(0,Math.max(1,fit-1)):items;
-    const act=()=>paint?paintDay(ds):editEvent(null,{date:ds});
-    cells.push(h('div',{class:'cell'+(d.getMonth()!==cur.getMonth()?' out':'')+(ds===t?' today':'')+(mk?' marked t-'+mk.color:''),onclick:act,role:'button',tabindex:'0','aria-label':(paint?'Color ':'Add event on ')+fmtD(ds)+(mk?` (${mk.title})`:''),onkeydown:e=>{if(e.key==='Enter'&&e.target===e.currentTarget)act()}},
+    const act=()=>{ if(dragBlocked()) return; paint?paintDay(ds):editEvent(null,{date:ds}); };
+    cells.push(h('div',{'data-ds':ds,class:'cell'+(d.getMonth()!==cur.getMonth()?' out':'')+(ds===t?' today':'')+(mk?' marked t-'+mk.color:''),onclick:act,role:'button',tabindex:'0','aria-label':(paint?'Color ':'Add event on ')+fmtD(ds)+(mk?` (${mk.title})`:''),onkeydown:e=>{if(e.key==='Enter'&&e.target===e.currentTarget)act()}},
       h('div',{class:'dtop'}, mk?h('span',{class:'dlabel'},mk.title):null, h('span',{class:'dnum'},d.getDate())), shown, items.length>shown.length&&h('span',{class:'more'},`${items.length-shown.length} more`)));
   }
   return h('div',{class:'month'+(paint?' painting':'')}, dowOrder().map(d=>h('div',{class:'dow'},mob?d.slice(0,1):d)), cells);
@@ -2033,11 +2099,11 @@ function weekGrid(cur,n=7){
   grid.append(h('div',{class:'wg-h',style:'border-left:0'}));
   days.forEach(d=>{ const mk=dayMarkOf(ymd(d)); grid.append(h('div',{class:'wg-h'+(ymd(d)===t?' today':'')+(n===1?' left':'')+(mk?' marked t-'+mk.color:'')},n===1?d.toLocaleDateString(undefined,{weekday:'long'}):dowName(d),h('b',null,d.getDate()),mk?h('span',{class:'dlabel'},mk.title):null)); });
   grid.append(h('div',{class:'wg-h',style:'border-left:0;font-size:10.5px;padding-top:6px'},'all day'));
-  days.forEach(d=>{ const ds=ymd(d); grid.append(h('div',{class:'wg-allday'}, eventsOn(ds,true).filter(e=>!e.start).map(e=>h('button',{type:'button',class:'chip t-'+evColor(e),onclick:()=>editEvent(e)},e.title)), tasksDue(ds,true).map(k=>h('button',{type:'button',class:'chip task',onclick:()=>editTask(k)},'☐ ',k.title)))); });
+  days.forEach(d=>{ const ds=ymd(d); grid.append(h('div',{class:'wg-allday'}, eventsOn(ds,true).filter(e=>!e.start||isMulti(e)).map(e=>h('button',{type:'button',class:'chip t-'+evColor(e),onclick:()=>editEvent(e)},e.title)), tasksDue(ds,true).map(k=>h('button',{type:'button',class:'chip task',onclick:()=>editTask(k)},'☐ ',k.title)))); });
   grid.append(h('div',{class:'wg-hours'},[...Array(H1-H0)].map((_,i)=>h('div',null,i===0?'':fmtT(`${H0+i}:00`)))));
   days.forEach(d=>{ const ds=ymd(d);
     const colEl=h('div',{class:'wg-col'+(ds===t?' today':''),style:`height:${(H1-H0)*PX}px`,onclick:e=>{ if(e.target!==colEl) return; const hr=Math.min(23,H0+Math.floor(e.offsetY/PX)); editEvent(null,{date:ds,start:`${pad(hr)}:00`,end:`${pad(Math.min(23,hr+1))}:00`}); }});
-    eventsOn(ds,true).filter(e=>e.start).forEach(e=>{ const s=Math.max(tm(e.start),H0*60), en=e.end&&tm(e.end)>tm(e.start)?tm(e.end):tm(e.start)+60;
+    eventsOn(ds,true).filter(e=>e.start&&!isMulti(e)).forEach(e=>{ const s=Math.max(tm(e.start),H0*60), en=e.end&&tm(e.end)>tm(e.start)?tm(e.end):tm(e.start)+60;
       colEl.append(h('button',{type:'button',class:'wg-ev t-'+evColor(e),style:`top:${(s-H0*60)/60*PX}px;height:${Math.max(22,(en-s)/60*PX-2)}px`,onclick:()=>editEvent(e)},h('b',null,e.title),`${fmtT(e.start)}${e.end?' – '+fmtT(e.end):''}`)); });
     if(ds===t){ const mins=now.getHours()*60+now.getMinutes(); if(mins>=H0*60) colEl.append(h('div',{class:'wg-now',style:`top:${(mins-H0*60)/60*PX}px`})); }
     grid.append(colEl); });
