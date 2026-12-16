@@ -332,6 +332,11 @@ td.amt,th.amt{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .cp-new{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--side)}
 .cp-new[hidden]{display:none}
 .sw-auto[class*=" t-"] span{background:var(--tb);color:var(--tf);border:2px solid var(--tf)}
+/* Add to iPhone Calendar */
+.ical-box{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--side)}
+.ical-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ical-row label{font-size:13px;color:var(--muted)}
+.ical-row select{flex:1 1 150px;min-width:0;font-size:16px}
 /* Drag to move */
 .chip.dragable{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 @media (hover:hover){ .chip.dragable{cursor:grab} }
@@ -1494,6 +1499,7 @@ function buildField(f,vals){
   else if(f.type==='repeat') return repeatField(f,vals);
   else if(f.type==='setlog') return setLogField(f,vals);
   else if(f.type==='weekdays') return weekdaysField(f,vals);
+  else if(f.type==='custom') return h('div',{class:'field full'},f.render());
   else if(f.type==='note') return h('div',{class:'field full note'}, Array.isArray(f.text)?f.text.map(([hd,tx])=>h('p',null,h('b',null,hd+'. '),tx)):h('p',null,f.text));
   else if(f.type==='file') ctl=h('input',{class:'input',id,type:'file',accept:f.accept||null});
   else if(f.type==='photo') return photoField(f,vals);
@@ -1547,7 +1553,7 @@ function readField(form,f){
   if(f.type==='repeat'){ const el=form.querySelector('#f-repeat'); return el&&el._read?el._read():{repeat:'none',rr:null}; }
   if(f.type==='color'){ const hx=normHex((form.querySelector('#hex-'+f.key)||{}).value||''); if(hx) return hx; const r=form.querySelector(`input[name="${f.key}"]:checked`); const v=r?r.value:(f.def||'blue'); return v==='auto'?'':v; }
   if(f.type==='exercises') return [...form.querySelectorAll('[data-ex]')].map(r=>{ const g=k=>r.querySelector(`[data-k="${k}"]`).value; return {name:g('name').trim(),sets:num(g('sets'))||'',reps:num(g('reps'))||'',weight:num(g('weight'))||''}; }).filter(x=>x.name);
-  if(f.type==='note') return '';
+  if(f.type==='note'||f.type==='custom') return '';
   if(f.type==='calpick'){ const el=form.querySelector('#f-'+f.key); if(!el) return ''; if(el.value!=='__new') return el.value; const n=(el._name.value||'').trim().slice(0,60); return n?{name:n,color:el._color}:((S.calendar.cals.find(c=>!c.builtin)||S.calendar.cals[0]).id); }
   if(f.type==='photo'){ const el=form.querySelector('#f-'+f.key); return el&&el._read?el._read():null; }
   if(f.type==='file'){ const el=form.querySelector('#f-'+f.key); return el&&el.files&&el.files[0]||''; }
@@ -1727,7 +1733,7 @@ function editEvent(ev,defaults={}){
   const C=S.calendar, firstVis=(C.cals.find(c=>!c.hidden)||C.cals[0]).id, last=C.cals.find(c=>c.id===C.lastCal&&!c.builtin);
   openForm({title:isNew?'New event':'Edit event', data:ev||Object.assign({date:today(),color:'',calId:last?last.id:firstVis,repeat:'none'},defaults),
     fields:[{key:'title',label:'Title',full:true,required:true,ph:'Add a title'},{key:'calId',label:'Calendar (its color is used automatically)',type:'calpick',full:true},{key:'date',label:'Start date',type:'date'},{key:'endDate',label:'End date',type:'date',hint:'For trips and anything longer than a day. Leave empty for one day.'},{key:'repeat',label:'Repeats',type:'repeat',full:true},
-      {key:'start',label:'Start time',type:'time',hint:'Leave empty for all day'},{key:'end',label:'End time',type:'time'},{key:'color',label:'Color (leave on "Calendar color" to match the calendar)',type:'color',full:true,auto:'Calendar color'},{key:'notes',label:'Notes',type:'textarea',full:true}],
+      {key:'start',label:'Start time',type:'time',hint:'Leave empty for all day'},{key:'end',label:'End time',type:'time'},{key:'color',label:'Color (leave on "Calendar color" to match the calendar)',type:'color',full:true,auto:'Calendar color'},{key:'notes',label:'Notes',type:'textarea',full:true},{key:'_ical',type:'custom',render:icalBox}],
     onSave:o=>{ if(o.calId&&typeof o.calId==='object'){ const nc=Object.assign({id:uid(),hidden:false},o.calId); C.cals.push(nc); o.calId=nc.id; } if(C.lastCal!==o.calId) C.lastCal=o.calId;
       if(!o.endDate||o.endDate<=o.date){ o.endDate=''; } if(ev&&!o.endDate) delete ev.endDate; if(!o.endDate) delete o.endDate;
       const r=o.repeat; o.repeat=r.repeat; if(r.rr) o.rr=r.rr; if(isNew) S.calendar.events.push(Object.assign({id:uid()},o)); else { Object.assign(ev,o); if(!r.rr) delete ev.rr; } save('calendar'); },
@@ -2045,6 +2051,50 @@ function calPanel(){
     btn('Add calendar',()=>editCal(null),'btn ghost sm','plus'),
     btn('Import from Google or Apple',openImport,'btn ghost sm','down'),
     h('div',{class:'mv-sep'}), dayLegend(V.cal.cur));
+}
+/* Add to iPhone (Apple) Calendar: one-time .ics copy with an alert */
+const ICAL_ALARMS=[['','No reminder'],['0','At the start'],['10','10 minutes before'],['30','30 minutes before'],['60','1 hour before'],['120','2 hours before'],['1440','1 day before'],['2880','2 days before']];
+function icalBox(){
+  const C=S.calendar, cur=C.icsAlarm??'30';
+  const sel=h('select',{class:'input',id:'icalAlarm','aria-label':'Reminder',onchange:e=>{ C.icsAlarm=e.target.value; save('calendar',{quiet:true}); }},ICAL_ALARMS.map(([v,l])=>h('option',{value:v,selected:v===cur},l)));
+  const go=h('button',{type:'button',class:'btn sm',onclick:e=>{ const fm=e.currentTarget.closest('form'); const g=id=>((fm.querySelector('#f-'+id)||{}).value||'').trim();
+    const title=g('title'); if(!title){ const t=fm.querySelector('#f-title'); if(t){ t.focus(); t.style.borderColor='var(--bad)'; } return; }
+    const rp=fm.querySelector('#f-repeat'); const r=rp&&rp._read?rp._read():{repeat:'none'};
+    const ev={title,date:g('date')||today(),endDate:g('endDate'),start:g('start'),end:g('end'),notes:g('notes'),repeat:r.repeat,rr:r.rr};
+    downloadIcs(ev,sel.value); }},ic('down'),'Add to iPhone Calendar');
+  return h('div',{class:'ical-box'},
+    h('div',{class:'ical-row'},h('label',{for:'icalAlarm'},'Remind me'),sel,go),
+    h('span',{class:'hint'},'Makes a one-time copy in your iPhone’s Calendar app so it can send the reminder. Tap “Add” when your iPhone asks. Later changes here won’t update that copy.'));
+}
+function icsText(ev,alarm){
+  const esc=v=>String(v||'').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/([,;])/g,'\\$1');
+  const dd=ds=>ds.replace(/-/g,''), dt=(ds,t)=>dd(ds)+'T'+t.replace(':','')+'00';
+  const fold=l=>{ let o='', x=l; while(x.length>74){ o+=x.slice(0,74)+'\r\n '; x=x.slice(74); } return o+x; };
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Life Planner//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','BEGIN:VEVENT',
+    'UID:'+uid()+'@life-planner','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,''),'SUMMARY:'+esc(ev.title)];
+  const last=ev.endDate&&ev.endDate>ev.date?ev.endDate:ev.date;
+  if(ev.start){ L.push('DTSTART:'+dt(ev.date,ev.start)); let et=ev.end&&(last>ev.date||tm(ev.end)>tm(ev.start))?ev.end:''; let ed=last;
+    if(!et){ const m=tm(ev.start)+60; if(m>=1440){ et='23:59'; } else et=`${pad(Math.floor(m/60))}:${pad(m%60)}`; } L.push('DTEND:'+dt(ed,et)); }
+  else { L.push('DTSTART;VALUE=DATE:'+dd(ev.date),'DTEND;VALUE=DATE:'+dd(ymd(addD(pd(last),1)))); }
+  const r=ruleOf(ev); if(r){ const CODES=['SU','MO','TU','WE','TH','FR','SA'], a=pd(ev.date);
+    const parts=['FREQ='+{day:'DAILY',week:'WEEKLY',month:'MONTHLY',year:'YEARLY'}[r.freq]]; if((+r.every||1)>1) parts.push('INTERVAL='+(+r.every));
+    if(r.freq==='week'&&r.days&&r.days.length) parts.push('BYDAY='+r.days.map(d=>CODES[d]).join(','));
+    if(r.freq==='month'&&r.monthBy==='nth') parts.push('BYDAY='+Math.ceil(a.getDate()/7)+CODES[a.getDay()]);
+    if(r.freq==='month'&&r.monthBy==='last') parts.push('BYDAY=-1'+CODES[a.getDay()]);
+    if(r.until) parts.push('UNTIL='+dd(r.until)+(ev.start?'T235959':'')); else if(r.count) parts.push('COUNT='+r.count);
+    L.push('RRULE:'+parts.join(';')); }
+  if(ev.notes) L.push('DESCRIPTION:'+esc(ev.notes));
+  if(alarm!==''&&alarm!=null){ const m=+alarm; let trig;
+    if(ev.start) trig=m?'-PT'+m+'M':'PT0M'; else trig=m>=1440?'-PT'+(m-1440+15*60)+'M':'PT9H'; /* all-day: 9 AM that day, or 9 AM the day(s) before */
+    L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+esc(ev.title),'TRIGGER:'+trig,'END:VALARM'); }
+  L.push('END:VEVENT','END:VCALENDAR');
+  return L.map(fold).join('\r\n')+'\r\n';
+}
+function downloadIcs(ev,alarm){
+  const text=icsText(ev,alarm), name=(ev.title.replace(/[^\w\- ]+/g,'').trim().slice(0,40)||'event')+'.ics';
+  const blob=new Blob([text],{type:'text/calendar;charset=utf-8'}), url=URL.createObjectURL(blob);
+  const a=h('a',{href:url,download:name,style:'display:none'}); document.body.append(a); a.click(); setTimeout(()=>{ a.remove(); URL.revokeObjectURL(url); },60000);
+  toast('Opening it for your Calendar app…');
 }
 /* Drag an event or task chip to another day (mouse: drag; touch: hold, then drag) */
 let DRAG=null, dragEndAt=0;
