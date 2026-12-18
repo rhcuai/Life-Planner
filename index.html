@@ -652,6 +652,29 @@ button.stat.tile:hover{background:var(--hover)}
 .pl-row.next{background:var(--tb);border-radius:8px}
 .pl-row.miss .bill-day b{color:var(--bad)}
 .pl-amt{width:80px;flex:none;text-align:right}
+.gh-up.out{background:var(--red-bg,#f9e0e3);color:var(--bad)}
+.gp-fields{margin-bottom:14px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.gp-verdict{border:1px solid var(--line);border-left:4px solid var(--muted);border-radius:10px;padding:10px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:3px;background:var(--card)}
+.gp-verdict.ok{border-left-color:var(--good)} .gp-verdict.ok b{color:var(--good)}
+.gp-verdict.no{border-left-color:var(--bad)} .gp-verdict.no b{color:var(--bad)}
+.gp-verdict.close{border-left-color:var(--yellow-fg)} .gp-verdict.close b{color:var(--yellow-fg)}
+.gp-stats{margin-bottom:10px}
+.gp-chart svg{width:100%;height:auto;display:block}
+.gp-grid{stroke:var(--line);stroke-width:1}
+.gp-ax{fill:var(--muted);font-size:13px}
+.gp-byt{font-weight:600}
+.gp-goal{stroke:var(--fg);stroke-width:1.5;stroke-dasharray:6 5;opacity:.55}
+.gp-by{stroke:var(--fg);stroke-width:1;opacity:.35}
+.gp-need{stroke:var(--muted);stroke-width:2;stroke-dasharray:3 5}
+.gp-pace{fill:none;stroke-width:2.5;stroke-linejoin:round}
+.gp-pace.ok,.gp-dot.ok{stroke:var(--good)} .gp-pace.no,.gp-dot.no{stroke:var(--bad)}
+.gp-dot{fill:var(--card);stroke-width:2.5}
+.gp-now{fill:var(--fg)}
+.gp-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}
+.gp-legend span{display:flex;align-items:center;gap:6px}
+.gp-k{display:inline-block;width:18px;height:0;border-top:2px dashed var(--fg);opacity:.7}
+.gp-k.need{border-top:2px dotted var(--muted)} .gp-k.pace{border-top:3px solid var(--good);opacity:1} .gp-k.pace.no{border-top-color:var(--bad)}
+@media (max-width:700px){.gp-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .acc{color:var(--accent)}
 .goal-hist{border-top:1px solid var(--line);margin-top:6px;padding-top:8px;display:flex;flex-direction:column;gap:6px}
 .gh-row{display:flex;align-items:center;gap:10px;font-size:13.5px}
@@ -2244,14 +2267,14 @@ function editMoneyGoal(g){
   const isNew=!g, M=moneyEnsure();
   openForm({title:isNew?'New money goal':'Edit money goal',data:g||{color:'green'},
     fields:[{key:'name',label:'Goal',full:true,required:true,ph:'e.g. Emergency fund, Trip to Japan, Pay off card'},{key:'target',label:'Target amount',type:'number',required:true,ph:'0.00'},
-      {key:'saved',label:'Saved so far',type:'number',ph:'0.00'},{key:'by',label:'Target date',type:'date'},{key:'account',label:'Linked account',type:'select',options:acctOpts(),hint:'Uses that account’s balance as “saved”'},
+      {key:'saved',label:'Saved so far',type:'number',ph:'0.00',hint:isNew?'':'Changes are logged in History'},{key:'by',label:'Target date',type:'date'},{key:'account',label:'Linked account',type:'select',options:acctOpts(),hint:'Uses that account’s balance as “saved”'},
       {key:'color',label:'Color',type:'color',full:true}],
-    onSave:o=>{ o.target=Math.abs(num(o.target)); o.saved=Math.abs(num(o.saved)); if(isNew) M.goals.push(Object.assign({id:uid()},o)); else Object.assign(g,o); save('money'); },
+    onSave:o=>{ o.target=Math.abs(num(o.target)); const nv=Math.abs(num(o.saved)); delete o.saved; if(isNew) M.goals.push(Object.assign({id:uid(),saved:nv,deposits:[]},o)); else { Object.assign(g,o); if(!g.account) setGoalSaved(g,nv); } save('money'); },
     onDelete:isNew?null:()=>{ M.goals=M.goals.filter(x=>x!==g); save('money'); }});
 }
 function addToGoal(g){
   openForm({title:'Add money to '+g.name,saveLabel:'Add',fields:[{key:'amt',label:'Amount',type:'number',required:true,ph:'0.00',full:true}],
-    onSave:o=>{ g.deposits=g.deposits||[]; g.deposits.unshift({id:uid(),date:today(),amt:num(o.amt),note:'Added by you'}); g.saved=Math.max(0,num(g.saved)+num(o.amt)); save('money'); toast(`${fmtM(num(o.amt))} added`); }});
+    onSave:o=>{ const a=Math.abs(num(o.amt)); if(!a) return; goalDeposit(g,a,'Added by you'); save('money'); toast(`${fmtM(a)} added`); }});
 }
 const goalSaved=g=>{ const a=g.account&&S.money.accounts.find(x=>x.id===g.account); return a?num(a.balance):num(g.saved); };
 function moneyBills(ym){
@@ -2314,54 +2337,83 @@ function moneyCards(){
           h('div',{onclick:e=>e.stopPropagation()},btn('Payment',()=>cardPay(c),'btn sm','plus'),cardPayList(c,3))); })):h('div',{class:'empty'},'Add your credit cards to track balances, limits and due dates. Log each payment with + Payment.'),
       M.cards.length?h('p',{class:'small faint',style:'margin:4px 0 0'},'Tip: keeping each card under 30% of its limit is better for your credit score.'):null)];
 }
-/* Biweekly savings tracker: a payday-by-payday plan on a savings goal (g.plan = {start, every, per, base}) */
+/* Payday savings tracker: a payday-by-payday plan on a savings goal (g.plan = {start, every: 14|7|'semi'|'month', per, base}) */
 const r2=n=>Math.round(num(n)*100)/100;
+/* Paydays from start: every 7/14 days, 'semi' = twice a month (start day and 15 days later), 'month' = same day each month. Stops after until (inclusive) or max dates. */
+function payGen(start,every,until,max){
+  max=max||400; const out=[]; if(!start) return out; const s=pd(start);
+  const push=d=>{ if(d<start) return true; if(until&&d>until) return false; out.push(d); return out.length<max; };
+  if(every==='semi'||every==='month'){ const d0=s.getDate(); const days=every==='month'?[d0]:[d0<=15?d0:d0-15,d0<=15?d0+15:d0]; let y=s.getFullYear(), m=s.getMonth();
+    for(let k=0;k<600;k++){ for(const dd of days){ const last=new Date(y,m+1,0).getDate(); if(!push(ymd(new Date(y,m,Math.min(dd,last))))) return out; } if(++m>11){m=0;y++;} } return out; }
+  const L=num(every)||14; for(let i=0;i<4000;i++){ if(!push(ymd(addD(s,i*L)))) break; } return out;
+}
+const payAfter=(d,every)=>payGen(d,every,null,2)[1]||ymd(addD(pd(d),14));
+const PER_YEAR={7:52,14:26,semi:24,month:12};
+const EVERY_OPTS=[['14','Every 2 weeks'],['7','Every week'],['semi','Twice a month'],['month','Once a month']];
+const everyVal=v=>v==='semi'||v==='month'?v:(num(v)||14);
+/* Withdrawals and "saved so far" corrections are logged too (x.out / x.adj) so totals always add up, but they never count as a payday's saving. */
+const countsForPayday=x=>!x.plan&&num(x.amt)>0&&!x.out&&!x.adj;
 function planDays(g){
-  const P=g.plan; if(!P||!P.start) return []; const L=num(P.every)||14; const s=pd(P.start); const out=[];
-  if(g.by&&g.by>=P.start){ for(let i=0;i<400;i++){ const d=ymd(addD(s,i*L)); if(d>g.by) break; out.push(d); } }
-  else { const per=num(P.per), left=num(g.target)-num(P.base); const n=per>0&&left>0?Math.ceil(left/per):26; for(let i=0;i<Math.min(n,400);i++) out.push(ymd(addD(s,i*L))); }
-  return out;
+  const P=g.plan; if(!P||!P.start) return [];
+  if(g.by&&g.by>=P.start) return payGen(P.start,P.every,g.by);
+  const per=num(P.per), left=num(g.target)-num(P.base); const n=per>0&&left>0?Math.ceil(left/per):26; return payGen(P.start,P.every,null,Math.min(Math.max(n,1),400));
 }
 function planInfo(g){
-  const P=g.plan, days=planDays(g), t=today(), N=days.length, L=num(P.every)||14; const base=num(P.base), tg=num(g.target), sv=goalSaved(g);
+  const P=g.plan, days=planDays(g), t=today(), N=days.length; const base=num(P.base), tg=num(g.target), sv=goalSaved(g);
   const per=num(P.per)>0?num(P.per):(N?Math.ceil((tg-base)/N*100)/100:0); const auto=!(num(P.per)>0);
   const dep=g.deposits||[];
-  const rows=days.map((d,i)=>{ const end=i+1<N?days[i+1]:ymd(addD(pd(d),L)); const ds=dep.filter(x=>x.plan===d||(!x.plan&&x.date>=d&&x.date<end)); return {d,i,end,ds,amt:r2(ds.reduce((s,x)=>s+num(x.amt),0))}; });
-  const passed=rows.filter(r=>r.d<=t).length; const expected=Math.min(tg,base+per*passed); const diff=r2(sv-expected);
-  const left=rows.filter(r=>r.d>t||(r.d===t&&!r.amt)).length; const need=Math.max(0,tg-sv); const catchUp=left?Math.ceil(need/left*100)/100:need;
+  const rows=days.map((d,i)=>{ const end=i+1<N?days[i+1]:payAfter(d,P.every); const ds=dep.filter(x=>x.plan===d||(countsForPayday(x)&&x.date>=d&&x.date<end)); return {d,i,end,ds,amt:r2(ds.reduce((s,x)=>s+num(x.amt),0))}; });
+  const passed=rows.filter(r=>r.d<t||(r.d===t&&r.amt>0)).length; const expected=Math.min(tg,base+per*passed); const diff=r2(sv-expected);
+  const left=rows.filter(r=>r.d>t||(r.d===t&&!r.amt)).length; const need=Math.max(0,r2(tg-sv)); const catchUp=left?Math.ceil(need/left*100)/100:need;
   const next=rows.find(r=>r.d>=t&&!r.amt)||null;
-  return {rows,N,per,auto,passed,expected,diff,left,need,catchUp,next,sv,tg,base,end:days[N-1]};
+  const taken=r2(dep.filter(x=>x.out).reduce((s,x)=>s-num(x.amt),0));
+  return {rows,N,per,auto,passed,expected,diff,left,need,catchUp,next,sv,tg,base,taken,end:days[N-1]};
 }
 function planSet(g,day,amt){
   amt=r2(amt); g.deposits=g.deposits||[]; const own=g.deposits.filter(x=>x.plan===day); const old=own.reduce((s,x)=>s+num(x.amt),0);
-  g.deposits=g.deposits.filter(x=>x.plan!==day); if(amt) g.deposits.unshift({id:uid(),date:day,amt,note:'Biweekly plan',plan:day});
+  g.deposits=g.deposits.filter(x=>x.plan!==day); if(amt) g.deposits.unshift({id:uid(),date:day,amt,note:'Payday plan',plan:day});
   const delta=amt-old; if(g.account){ const a=S.money.accounts.find(x=>x.id===g.account); if(a){ a.balance=r2(num(a.balance)+delta); a.updated=today(); } } else g.saved=Math.max(0,r2(num(g.saved)+delta));
   save('money');
 }
 function nextPayday(){ const M=S.money, t=today(); if(M.pay&&(M.pay.freq==='biweekly'||M.pay.freq==='weekly')){ const p=periodAt(t); return p.start===t?t:p.next; } return t; }
-function editPlan(g){
+function editPlan(g,preset){
   const M=payEnsure(), isNew=!g||!g.plan; const P=(g&&g.plan)||{};
-  const data=g?{goal:g.id,name:g.name,target:g.target,by:g.by,start:P.start||nextPayday(),every:String(P.every||14),per:P.per||'',base:P.base??goalSaved(g),color:g.color||'green'}
-             :{goal:'',start:nextPayday(),every:'14',base:0,color:'green'};
+  const defEvery=String(P.every||({weekly:7,semimonthly:'semi',monthly:'month'}[M.pay&&M.pay.freq])||14);
+  const data=Object.assign(g?{goal:g.id,name:g.name,target:g.target,by:g.by,start:P.start||nextPayday(),every:defEvery,per:P.per||'',base:isNew?goalSaved(g):r2(goalSaved(g)),color:g.color||'green'}
+             :{goal:'',start:nextPayday(),every:defEvery,base:0,color:'green'},preset||{});
+  const linked=g&&g.account;
   const fields=[
     ...(!g&&M.goals.length?[{key:'goal',label:'Savings goal',type:'select',full:true,options:[['','+ New goal'],...M.goals.filter(x=>!x.plan).map(x=>[x.id,x.name])]}]:[]),
     {key:'name',label:'Goal name',full:true,ph:'e.g. Emergency fund, Car, Trip'},
     {key:'target',label:'End goal amount',type:'number',required:true,ph:'0.00'},
-    {key:'start',label:'First pay date',type:'date',required:true,hint:'The first payday you will save from'},
+    {key:'start',label:isNew?'First pay date':'First pay date of the plan',type:'date',required:true,hint:'The first payday you will save from'},
     {key:'by',label:'End date',type:'date',hint:'When you want to reach the goal'},
-    {key:'every',label:'How often',type:'select',options:[['14','Every 2 weeks (biweekly)'],['7','Every week']]},
-    {key:'per',label:'Amount per paycheck',type:'number',ph:'Leave blank to work it out',hint:'Blank = goal ÷ number of paydays'},
-    {key:'base',label:'Already saved',type:'number',ph:'0.00'},
-    {key:'color',label:'Color',type:'color',full:true}];
-  openForm({title:isNew?'Biweekly savings plan':'Edit savings plan',data,fields,saveLabel:isNew?'Start plan':'Save',deleteLabel:'Remove plan',
+    {key:'every',label:'How often you get paid',type:'select',options:EVERY_OPTS},
+    {key:'per',label:'Amount per paycheck',type:'number',ph:'Leave blank to work it out',hint:'Blank = what is left ÷ number of paydays'},
+    linked?null:{key:'base',label:isNew?'Already saved':'Saved right now',type:'number',ph:'0.00',hint:isNew?'':'Took money out? Type what is in the goal now and it is logged in History'},
+    {key:'color',label:'Color',type:'color',full:true}].filter(Boolean);
+  openForm({title:isNew?'Payday savings plan':'Edit savings plan',data,fields,saveLabel:isNew?'Start plan':'Save',deleteLabel:'Remove plan',
     onSave:o=>{ let goal=g||(o.goal&&M.goals.find(x=>x.id===o.goal));
       if(!goal){ goal={id:uid(),name:(o.name||'').trim()||'Savings',target:0,saved:0,color:o.color||'green',deposits:[]}; M.goals.push(goal); }
       else if((o.name||'').trim()) goal.name=o.name.trim();
+      const hadPlan=!!goal.plan;
       goal.target=Math.abs(num(o.target)); goal.by=o.by||''; goal.color=o.color||goal.color;
-      const base=Math.abs(num(o.base)); if(isNew&&!goal.account){ const cur=num(goal.saved); if(base!==cur) goal.saved=base; }
-      goal.plan={start:o.start,every:num(o.every)||14,per:num(o.per)>0?r2(o.per):'',base};
-      V.planOpen=goal.id; save('money'); toast(isNew?'Plan started':'Plan saved'); },
+      let base=hadPlan?num(goal.plan.base):Math.abs(num(o.base));
+      if(!goal.account){ if(hadPlan) setGoalSaved(goal,Math.abs(num(o.base))); else { const cur=num(goal.saved); if(base!==cur) setGoalSaved(goal,base); } }
+      else if(!hadPlan) base=goalSaved(goal);
+      goal.plan={start:o.start,every:everyVal(o.every),per:num(o.per)>0?r2(o.per):'',base};
+      V.planOpen=goal.id; save('money'); toast(hadPlan?'Plan saved':'Plan started'); },
     onDelete:isNew?null:()=>{ delete g.plan; save('money'); toast('Plan removed. The goal and its savings stay.'); }});
+}
+/* Change a goal's saved amount and log the difference in its History, so every total still adds up. */
+function setGoalSaved(g,val){
+  val=r2(Math.max(0,num(val))); const cur=r2(num(g.saved)); const d=r2(val-cur); if(!d) return;
+  g.deposits=g.deposits||[]; g.deposits.unshift({id:uid(),date:today(),amt:d,note:d<0?'Changed by you (less)':'Changed by you',adj:true}); g.saved=val;
+}
+function takeFromGoal(g){
+  const sv=goalSaved(g);
+  openForm({title:'Take money out of '+g.name,saveLabel:'Take out',fields:[{key:'amt',label:'Amount taken out',type:'number',required:true,ph:'0.00',hint:`${fmtM(sv)} in this goal now`},{key:'note',label:'What for (optional)',ph:'e.g. Car repair'}],
+    onSave:o=>{ const amt=Math.min(Math.abs(num(o.amt)),sv); if(!amt) return; goalDeposit(g,-amt,'Taken out'+((o.note||'').trim()?': '+o.note.trim():'')); g.deposits[0].out=true; if(!g.account) g.saved=Math.max(0,r2(g.saved)); save('money'); toast(`${fmtM(amt)} taken out`); }});
 }
 function planBlock(g){
   const I=planInfo(g), t=today(), p=I.tg?Math.min(100,I.sv/I.tg*100):0, ep=I.tg?Math.min(100,I.expected/I.tg*100):0;
@@ -2369,7 +2421,7 @@ function planBlock(g){
   const st=done?['Goal reached','pos']:!I.passed?['Not started yet','muted']:I.diff>=-0.5?(I.diff>0.5?[`Ahead by ${fmtM(I.diff)}`,'pos']:['On track','pos']):[`Behind by ${fmtM(-I.diff)}`,'over'];
   const all=V.planAll===g.id; let rows=I.rows;
   if(!all&&rows.length>8){ const ni=I.next?I.next.i:rows.length; const firstMiss=rows.findIndex(r=>r.d<t&&!r.amt); const from=Math.max(0,Math.min(ni-2,firstMiss<0?ni:firstMiss)); rows=rows.slice(from,Math.max(from+6,ni+4)); }
-  let run=I.base; const runAt={}; I.rows.forEach(r=>{ run+=r.amt; runAt[r.d]=run; });
+  const runAt={}; I.rows.forEach(r=>{ runAt[r.d]=r2(I.sv-(g.deposits||[]).filter(x=>x.date>=r.end).reduce((s,x)=>s+num(x.amt),0)); });
   const row=r=>{ const has=r.amt>0, past=r.d<t, isNext=I.next&&I.next.d===r.d;
     const lab=has?'Saved':isNext?(r.d===t?'Payday today':'Next payday'):past?'Missed':'Upcoming';
     const inp=h('input',{class:'input num pl-amt',type:'number',inputmode:'decimal',min:'0',step:'any',value:has?r.amt:'',placeholder:fmtM(I.per).replace(/\.00$/,''),'aria-label':'Amount saved on '+fmtD(r.d),
@@ -2381,9 +2433,9 @@ function planBlock(g){
         h('span',{class:'small '+(has?'pos':!has&&past?'over':isNext?'acc':'muted')},lab+(has?` · total ${fmtM(runAt[r.d])}`:` · plan ${fmtM(I.per)}`))),
       inp); };
   return h('section',{class:'block plan t-'+(g.color||'green')},
-    h('div',{class:'block-h'},h('h3',null,h('span',{class:'dot'}),g.name),h('div',{style:'display:flex;gap:6px'},btn('Edit plan',()=>editPlan(g),'btn ghost sm','edit'))),
+    h('div',{class:'block-h'},h('h3',null,h('span',{class:'dot'}),g.name),h('div',{style:'display:flex;gap:6px'},g.account?null:btn('Take out',()=>takeFromGoal(g),'btn ghost sm'),btn('Edit plan',()=>editPlan(g),'btn ghost sm','edit'))),
     h('div',{class:'pl-top'},
-      h('div',null,h('div',{class:'acct-bal num'},fmtM(I.sv),h('span',{class:'small muted'},' of '+fmtM(I.tg))),h('div',{class:'small '+st[1]},h('b',null,st[0]),I.passed&&!done?` · should have ${fmtM(I.expected)} by now`:'')),
+      h('div',null,h('div',{class:'acct-bal num'},fmtM(I.sv),h('span',{class:'small muted'},' of '+fmtM(I.tg))),h('div',{class:'small '+st[1]},h('b',null,st[0]),I.passed&&!done?` · should have ${fmtM(I.expected)} by now`:''),I.taken>0?h('div',{class:'small muted'},`Includes ${fmtM(I.taken)} you took out`):null),
       h('div',{class:'pl-ring',style:`--p:${p}`},h('span',{class:'num'},Math.round(p)+'%'))),
     h('div',{class:'bar goalbar pl-bar'},h('i',{style:`width:${p}%`}),I.passed&&!done?h('em',{style:`left:${ep}%`,title:'Where you should be today'}):null),
     h('div',{class:'stats pl-stats'},
@@ -2392,25 +2444,110 @@ function planBlock(g){
       h('div',{class:'stat'},h('div',{class:'k'},'Still to save'),h('div',{class:'v'},fmtM(I.need)),h('div',{class:'s'},!done&&I.left&&I.catchUp>I.per+0.5?`${fmtM(I.catchUp)} a payday to catch up`:g.by?'by '+fmtD(g.by,{month:'short',day:'numeric',year:'numeric'}):'no end date'))),
     h('div',{class:'rows'},rows.map(row)),
     I.rows.length>rows.length||all?h('div',{style:'margin-top:8px'},btn(all?'Show fewer':`Show all ${I.N} paydays`,()=>{V.planAll=all?null:g.id;render(true)},'btn ghost sm')):null,
-    h('p',{class:'small faint',style:'margin:8px 0 0'},'Tick a payday when you move the money. Type a different amount if you saved more or less. Payday auto-saves to this goal count too.'));
+    h('p',{class:'small faint',style:'margin:8px 0 0'},'Tick a payday when you move the money. Type a different amount if you saved more or less. Payday auto-saves to this goal count too. Took money out? Use Take out so the total and “should have” stay right.'));
+}
+/* "Can I reach my goal?" planner: amount, target date, pay schedule and what you can put away each payday -> yes/no, numbers and a chart */
+function gpState(){
+  if(!V.gp){ const f=S.money.pay&&S.money.pay.freq; V.gp={goal:'',target:'',saved:'',by:'',every:String(({weekly:7,semimonthly:'semi',monthly:'month'})[f]||14),next:nextPayday(),can:''}; }
+  return V.gp;
+}
+function gpCalc(G){
+  const t=today(), tg=num(G.target), sv=num(G.saved), can=num(G.can), every=everyVal(G.every), next=G.next&&G.next>=t?G.next:(G.next?payGen(G.next,every,null,4000).find(d=>d>=t):t)||t;
+  const need=Math.max(0,r2(tg-sv)); const days=G.by?payGen(next,every,G.by):[]; const N=days.length;
+  const perNeed=N?Math.ceil(need/N*100)/100:need; const perMonth=r2(perNeed*(PER_YEAR[every]||26)/12);
+  let finish=null, finN=0; if(can>0&&need>0){ finN=Math.ceil(need/can-1e-9); if(finN<=4000) finish=payGen(next,every,null,finN)[finN-1]||null; }
+  const atBy=r2(Math.min(sv+can*N,Math.max(tg,sv+can*N))); const short=r2(Math.max(0,tg-(sv+can*N)));
+  const ok=can>0&&N>0&&sv+can*N>=tg-0.005;
+  let byFor=null; if(finish&&G.by&&finish>G.by) byFor=finish;
+  return {t,tg,sv,can,every,next,need,days,N,perNeed,perMonth,finish,finN,atBy,short,ok,byFor};
+}
+function gpChart(G,R){
+  const W=640,H=236,L=60,Rp=14,T=16,B=34; const x0=pd(R.t);
+  let end=G.by&&G.by>R.t?G.by:R.t; if(R.finish&&R.finish>end) end=R.finish; if(end===R.t) end=ymd(addD(pd(R.t),90));
+  const cap=ymd(addD(pd(R.t),365*8)); if(end>cap) end=cap;
+  const span=Math.max(1,(pd(end)-x0)/864e5); const X=d=>L+((pd(d)-x0)/864e5)/span*(W-L-Rp);
+  const yMax=Math.max(R.tg,R.sv,1)*1.08; const Y=v=>T+(1-Math.min(v,yMax)/yMax)*(H-T-B);
+  const out=[]; const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  [0,.5,1].forEach(f=>{ const v=R.tg*f; out.push(`<line class="gp-grid" x1="${L}" x2="${W-Rp}" y1="${Y(v)}" y2="${Y(v)}"/><text class="gp-ax" x="${L-8}" y="${Y(v)+4}" text-anchor="end">${esc(fmtM(v).replace(/\.00$/,''))}</text>`); });
+  out.push(`<line class="gp-goal" x1="${L}" x2="${W-Rp}" y1="${Y(R.tg)}" y2="${Y(R.tg)}"/>`);
+  if(G.by&&G.by>R.t){ const bx=X(G.by); const anc=bx>W-Rp-90?'end':bx<L+90?'start':'middle'; out.push(`<line class="gp-by" x1="${bx}" x2="${bx}" y1="${T}" y2="${H-B}"/><text class="gp-ax gp-byt" x="${anc==='end'?W-Rp:bx}" y="${H-B+30}" text-anchor="${anc}">Target: ${esc(fmtD(G.by,{month:'short',year:'numeric'}))}</text>`);
+    out.push(`<line class="gp-need" x1="${X(R.t)}" y1="${Y(R.sv)}" x2="${bx}" y2="${Y(R.tg)}"/>`); }
+  if(R.can>0){ const pts=[[X(R.t),Y(R.sv)]]; let v=R.sv; for(const d of payGen(R.next,R.every,end,600)){ if(v>=R.tg) break; pts.push([X(d),Y(v)]); v=Math.min(R.tg,v+R.can); pts.push([X(d),Y(v)]); } pts.push([X(end),Y(v)]);
+    out.push(`<polyline class="gp-pace ${R.ok||!G.by?'ok':'no'}" points="${pts.map(p=>p.map(n=>n.toFixed(1)).join(',')).join(' ')}"/>`);
+    if(R.finish&&R.finish<=end){ const fx=X(R.finish); out.push(`<circle class="gp-dot ${R.ok||!G.by?'ok':'no'}" cx="${fx}" cy="${Y(R.tg)}" r="5"/>`); } }
+  out.push(`<circle class="gp-now" cx="${X(R.t)}" cy="${Y(R.sv)}" r="4"/><text class="gp-ax" x="${L}" y="${H-B+16}">Today</text>`);
+  if(!(G.by&&Math.abs(X(G.by)-(W-Rp))<110)) out.push(`<text class="gp-ax" x="${W-Rp}" y="${H-B+16}" text-anchor="end">${esc(fmtD(end,{month:'short',year:'numeric'}))}</text>`);
+  return h('div',{class:'gp-chart',html:`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Chart of your savings pace against your goal">${out.join('')}</svg>`},
+    h('div',{class:'gp-legend small muted'},h('span',null,h('i',{class:'gp-k goal'}),'Goal'),G.by?h('span',null,h('i',{class:'gp-k need'}),'What you need'):null,R.can>0?h('span',null,h('i',{class:'gp-k pace '+(R.ok||!G.by?'ok':'no')}),'Your pace'):null));
+}
+function gpResult(G){
+  const R=gpCalc(G), sd=d=>fmtD(d,{month:'short',day:'numeric',year:'numeric'}), pp=R.N===1?'payday':'paydays';
+  let tone='', head='', lines=[];
+  if(!R.tg){ head='Type how much you want to save to see if you can make it.'; }
+  else if(!R.need){ tone='ok'; head='You have already reached this goal.'; }
+  else if(!G.by&&!(R.can>0)){ head='Add a target date, or how much you can save each payday.'; }
+  else if(G.by&&G.by<R.t){ tone='no'; head='That target date has passed. Pick a later date.'; }
+  else if(G.by&&!R.N){ tone='no'; head=`No paydays left before ${sd(G.by)}. Pick a later date.`; }
+  else if(!G.by){ tone='ok'; head=R.finish?`At ${fmtM(R.can)} a payday you reach it on ${sd(R.finish)}.`:'At that amount it would take too long to show.'; if(R.finish) lines.push(`That is ${R.finN} ${R.finN===1?'payday':'paydays'} from your next one.`); }
+  else if(!(R.can>0)){ head=`Save ${fmtM(R.perNeed)} every payday to reach ${fmtM(R.tg)} by ${sd(G.by)}.`; lines.push(`That is ${R.N} ${pp} from ${sd(R.next)}. Type what you can save each payday to see if it fits.`); }
+  else if(R.ok){ tone='ok'; head='Yes, you can make it.'; lines.push(R.finish&&R.finish<G.by?`At ${fmtM(R.can)} a payday you reach ${fmtM(R.tg)} on ${sd(R.finish)}, before your target date.`:`At ${fmtM(R.can)} a payday you reach ${fmtM(R.tg)} right on time.`);
+    if(R.can>R.perNeed+0.5) lines.push(`You only need ${fmtM(R.perNeed)} a payday, so you have ${fmtM(r2(R.can-R.perNeed))} of wiggle room.`); }
+  else { const pct=R.tg?(R.sv+R.can*R.N)/R.tg:0; tone=pct>=0.9?'close':'no'; head=tone==='close'?'Close, but not quite at this pace.':'Not at this pace.';
+    lines.push(`By ${sd(G.by)} you would have ${fmtM(r2(R.sv+R.can*R.N))}, which is ${fmtM(R.short)} short.`);
+    lines.push(`To make it, save ${fmtM(R.perNeed)} a payday (${fmtM(r2(R.perNeed-R.can))} more)`+(R.finish?`, or keep ${fmtM(R.can)} and move your date to ${sd(R.finish)}.`:'.')); }
+  const show=R.tg>0&&R.need>0&&(G.by&&R.N||!G.by&&R.can>0);
+  return h('div',null,
+    h('div',{class:'gp-verdict '+tone},h('b',null,head),lines.map(l=>h('div',{class:'small'},l))),
+    show?h('div',{class:'stats gp-stats'},
+      h('div',{class:'stat'},h('div',{class:'k'},'Still to save'),h('div',{class:'v'},fmtM(R.need)),h('div',{class:'s'},`${fmtM(R.sv)} saved of ${fmtM(R.tg)}`)),
+      G.by?h('div',{class:'stat'},h('div',{class:'k'},'Paydays left'),h('div',{class:'v'},String(R.N)),h('div',{class:'s'},R.N?`${sd(R.next)} to ${sd(R.days[R.N-1])}`:'')):h('div',{class:'stat'},h('div',{class:'k'},'Paydays to go'),h('div',{class:'v'},String(R.finN)),h('div',{class:'s'},'at your amount')),
+      G.by?h('div',{class:'stat'},h('div',{class:'k'},'Needed each payday'),h('div',{class:'v'},fmtM(R.perNeed)),h('div',{class:'s'},`about ${fmtM(R.perMonth)} a month`)):null):null,
+    show?gpChart(G,R):null,
+    show?h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 8px'},btn('Track this payday by payday',()=>gpTrack(G,R),'btn sm primary','plus'),h('span',{class:'small faint',style:'align-self:center'},'Estimate only. It assumes you save the same amount every payday.')):null);
+}
+function gpTrack(G,R){
+  const M=S.money, g=G.goal&&M.goals.find(x=>x.id===G.goal);
+  const preset={target:R.tg,by:G.by||'',start:R.next,every:String(R.every),per:R.can>0?R.can:''};
+  if(!g||!g.plan) preset.base=R.sv;
+  if(!g) preset.name=''; editPlan(g||null,preset);
+}
+function goalPlanner(){
+  const G=gpState(), M=S.money; const res=h('div',{class:'gp-res'});
+  const redraw=()=>{ res.replaceChildren(gpResult(G)); };
+  const inp=(k,label,type,ph,hint)=>h('div',{class:'field'},h('label',{for:'gp_'+k},label),
+    h('input',{class:'input'+(type==='number'?' num':''),id:'gp_'+k,type,inputmode:type==='number'?'decimal':null,min:type==='number'?'0':null,step:type==='number'?'any':null,placeholder:ph||null,value:G[k]||'',oninput:e=>{ G[k]=e.target.value; redraw(); }}),hint?h('div',{class:'small faint'},hint):null);
+  const sel=(k,label,opts,on)=>h('div',{class:'field'},h('label',{for:'gp_'+k},label),h('select',{class:'input',id:'gp_'+k,onchange:e=>{ G[k]=e.target.value; on?on():redraw(); }},opts.map(([v,l])=>h('option',{value:v,selected:String(G[k])===String(v)},l))));
+  const pick=()=>{ const g=M.goals.find(x=>x.id===G.goal); if(g){ G.target=String(num(g.target)||''); G.saved=String(r2(goalSaved(g))||''); G.by=g.by||''; if(g.plan){ G.every=String(g.plan.every||14); if(num(g.plan.per)>0&&!G.can) G.can=String(g.plan.per); } } render(true); };
+  const body=h('div',null,
+    h('div',{class:'fields gp-fields'},
+      M.goals.length?h('div',{class:'field',style:'grid-column:1/-1'},h('label',{for:'gp_goal'},'Start from a goal (optional)'),h('select',{class:'input',id:'gp_goal',onchange:e=>{ G.goal=e.target.value; pick(); }},[['','Type my own numbers'],...M.goals.map(g=>[g.id,g.name])].map(([v,l])=>h('option',{value:v,selected:G.goal===v},l)))):null,
+      inp('target','How much I want to save','number','e.g. 20000'),
+      inp('saved','Saved so far','number','0'),
+      inp('by','Target date','date'),
+      sel('every','How often I get paid',EVERY_OPTS),
+      inp('next','Next payday','date'),
+      inp('can','I can save each payday','number','Optional','Leave blank to see what you need')),
+    res);
+  redraw();
+  return block('Can I reach my goal?',null,h('p',{class:'small muted',style:'margin:-4px 0 12px'},'Type a goal, a date and how often you get paid. See what you need each payday and whether your amount gets you there in time.'),body);
 }
 function moneyGoals(){
   const M=S.money, t=today();
   const plans=M.goals.filter(g=>g.plan&&g.plan.start);
-  return [block('Biweekly savings tracker',btn(plans.length?'Another plan':'Start a plan',()=>editPlan(null),'btn sm'+(plans.length?'':' primary'),'plus'),
+  return [goalPlanner(),block('Payday savings tracker',btn(plans.length?'Another plan':'Start a plan',()=>editPlan(null),'btn sm'+(plans.length?'':' primary'),'plus'),
       plans.length?null:h('div',{class:'empty'},'Pick your first pay date, your end goal and an end date. You get a list of every payday with how much to save, a box to tick each time, and whether you are on track.')),
     ...plans.map(planBlock),
     block('Money goals',btn('Goal',()=>editMoneyGoal(null),'btn sm','plus'),
     M.goals.length?h('div',{class:'acct-grid'},M.goals.map(g=>{ const sv=goalSaved(g), tg=num(g.target), p=tg?Math.min(100,sv/tg*100):0;
-      const months=g.by&&g.by>t?Math.max(1,(pd(g.by).getFullYear()-new Date().getFullYear())*12+pd(g.by).getMonth()-new Date().getMonth()):0;
+      const months=g.by&&g.by>t?Math.max(1,(pd(g.by)-pd(t))/864e5/30.44):0;
       const per=months&&tg>sv?(tg-sv)/months:0;
       return h('div',{class:'acct goal t-'+(g.color||'green')},
         h('div',{class:'acct-top'},h('button',{type:'button',class:'acct-name linkish',onclick:()=>editMoneyGoal(g)},g.name),h('span',{class:'small muted num'},Math.round(p)+'%')),
         h('div',{class:'acct-bal num'},fmtM(sv),h('span',{class:'small muted'},' of '+fmtM(tg))),
         h('div',{class:'bar goalbar'},h('i',{style:`width:${p}%`})),
         (()=>{ const gh=goalHistory(g); return h('div',{style:'display:flex;flex-direction:column;gap:3px'},h('div',{class:'small muted'},p>=100?'Goal reached!':g.plan&&g.plan.start?h('span',null,`${fmtM(planInfo(g).per)} every payday · `,h('b',null,'see tracker above')):gh.done?h('span',null,`${fmtM(Math.max(0,tg-sv))} to go · `,h('b',{class:'pos'},`done by ${fmtD(gh.done,{month:'short',day:'numeric',year:gh.done.slice(0,4)!==t.slice(0,4)?'numeric':undefined})}`)):per?`Save ${fmtM(per)} a month to reach it by ${fmtD(g.by,{month:'short',year:'numeric'})}`:g.by?`Target ${fmtD(g.by)}`:'No target date'),gh.auto?h('div',{class:'small goal-auto'},h('span',null,'Auto-save · every payday'),h('b',{class:'num'},fmtM(gh.auto))):null); })(),
-        h('div',{style:'display:flex;gap:6px;margin-top:2px'},g.account?h('span',{class:'small faint'},'Linked to '+((M.accounts.find(a=>a.id===g.account)||{}).name||'account')):btn('Add money',()=>addToGoal(g),'btn sm','plus'),(g.deposits||[]).length?btn(V.goalOpen===g.id?'Hide history':'History',()=>{V.goalOpen=V.goalOpen===g.id?null:g.id;render(true)},'btn ghost sm'):null,g.plan?null:btn('Biweekly plan',()=>editPlan(g),'btn ghost sm'),btn('Edit',()=>editMoneyGoal(g),'btn ghost sm')),
-        V.goalOpen===g.id?h('div',{class:'goal-hist'},h('div',{class:'small muted',style:'display:flex;justify-content:space-between'},h('b',null,'History'),h('span',null,`${g.deposits.length} deposit${g.deposits.length===1?'':'s'}`)),g.deposits.slice(0,20).map(d=>h('div',{class:'gh-row'},h('span',{class:'gh-up'},'↑'),h('div',{style:'flex:1;min-width:0'},h('div',null,fmtD(d.date,{month:'short',day:'numeric'})),h('div',{class:'small muted'},d.note||'')),h('span',{class:'num pos'},(d.amt>=0?'+':'')+fmtM(d.amt)),h('button',{type:'button',class:'icon-btn','aria-label':'Remove deposit',onclick:()=>{ g.deposits=g.deposits.filter(x=>x!==d); if(!g.account) g.saved=Math.max(0,num(g.saved)-num(d.amt)); save('money'); }},ic('x'))))):null); })):
+        h('div',{style:'display:flex;gap:6px;margin-top:2px;flex-wrap:wrap'},g.account?h('span',{class:'small faint'},'Linked to '+((M.accounts.find(a=>a.id===g.account)||{}).name||'account')):[btn('Add money',()=>addToGoal(g),'btn sm','plus'),goalSaved(g)>0?btn('Take out',()=>takeFromGoal(g),'btn ghost sm'):null],(g.deposits||[]).length?btn(V.goalOpen===g.id?'Hide history':'History',()=>{V.goalOpen=V.goalOpen===g.id?null:g.id;render(true)},'btn ghost sm'):null,g.plan?null:btn('Payday plan',()=>editPlan(g),'btn ghost sm'),btn('Edit',()=>editMoneyGoal(g),'btn ghost sm')),
+        V.goalOpen===g.id?h('div',{class:'goal-hist'},h('div',{class:'small muted',style:'display:flex;justify-content:space-between'},h('b',null,'History'),h('span',null,`${g.deposits.length} entr${g.deposits.length===1?'y':'ies'}`)),g.deposits.slice(0,20).map(d=>h('div',{class:'gh-row'},h('span',{class:'gh-up'+(d.amt<0?' out':'')},d.amt<0?'↓':'↑'),h('div',{style:'flex:1;min-width:0'},h('div',null,fmtD(d.date,{month:'short',day:'numeric'})),h('div',{class:'small muted'},d.note||'')),h('span',{class:'num '+(d.amt<0?'over':'pos')},(d.amt>=0?'+':'')+fmtM(d.amt)),h('button',{type:'button',class:'icon-btn','aria-label':'Remove deposit',onclick:()=>{ g.deposits=g.deposits.filter(x=>x!==d); if(g.account){ const a=M.accounts.find(x=>x.id===g.account); if(a){ a.balance=r2(num(a.balance)-num(d.amt)); a.updated=today(); } } else g.saved=Math.max(0,r2(num(g.saved)-num(d.amt))); save('money'); }},ic('x'))))):null); })):
       h('div',{class:'empty'},'Set savings goals, like an emergency fund or a trip, and watch them fill up.'))];
 }
 /* Paycheck budgeting: split each paycheck into buckets, per-paycheck budgets, safe to spend today */
